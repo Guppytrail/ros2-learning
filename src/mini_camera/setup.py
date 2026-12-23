@@ -24,7 +24,8 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'camera_publisher = mini_camera.camera_publisher:main'
+            'camera_publisher = mini_camera.camera_publisher:main',
+            'camera_subscriber = mini_camera.camera_subscriber:main'
         ],
     },
 )
