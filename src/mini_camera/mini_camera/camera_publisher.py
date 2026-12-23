@@ -1,10 +1,11 @@
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image
+from std_srvs.srv import Trigger          # ⭐ 新增：服务类型
 
 
 class CameraNode(Node):
-    """模拟相机：按 30 Hz 往 /camera/color/image_raw 发图像消息。"""
+    """模拟相机：按 30 Hz 往 /camera/color/image_raw 发图像消息，并提供重置服务。"""
 
     def __init__(self):
         super().__init__('camera_publisher')
@@ -16,7 +17,16 @@ class CameraNode(Node):
         self.timer = self.create_timer(1.0 / 30.0, self.tick)
 
         self.seq = 0
+
+        # ③ ⭐ 创建服务：类型 / 服务名 / 回调
+        self.srv = self.create_service(
+            Trigger,
+            '/camera_publisher/reset_counter',
+            self.on_reset,
+        )
+
         self.get_logger().info('camera_publisher 已启动，30 Hz 发布 /camera/color/image_raw')
+        self.get_logger().info('服务已就绪：/camera_publisher/reset_counter')
 
     def tick(self):
         """定时器回调：构造一条 Image 消息并发布。"""
@@ -35,6 +45,20 @@ class CameraNode(Node):
 
         self.pub.publish(msg)
         self.seq += 1
+
+    def on_reset(self, request, response):
+        """⭐ 服务回调：收到 reset_counter 调用时执行。
+
+        签名固定为 (request, response) -> response
+        request 里是客户端的请求参数（Trigger 没有参数）
+        response 里填返回值（success + message）
+        """
+        old = self.seq
+        self.seq = 0
+        response.success = True
+        response.message = '计数器已重置（重置前 seq=%d）' % old
+        self.get_logger().info('收到重置请求：seq %d -> 0' % old)
+        return response
 
 
 def main(args=None):
