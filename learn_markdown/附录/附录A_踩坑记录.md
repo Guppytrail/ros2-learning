@@ -1,0 +1,176 @@
+# 附录 A 踩坑记录
+
+> 全部是实操中**真实踩过**的坑。持续累积。
+
+---
+
+## A.1 heredoc 的结束标记被写进文件
+
+### 现象
+```
+File "camera_publisher.py", line 28, in <module>
+    PYEOF
+NameError: name 'PYEOF' is not defined
+```
+
+### 原因
+```bash
+cat > file << 'PYEOF'
+    内容...
+PYEOF        ← 必须【单独一行】+【行首无空格】+【后面有换行】
+```
+**三条有一条不满足 → 标记被当成内容。最常见：粘贴最后一行时没带回车。**
+
+### 修复
+```bash
+sed -i '/^PYEOF$/d' <文件>
+python3 -m py_compile <文件> && echo "✅ 语法正确"
+```
+
+### ⭐ 错误信息读法
+```
+NameError: name 'XXX' is not defined
+  且 XXX 长得像标记符（PYEOF / EOF / END）
+  → 立刻怀疑 heredoc / 引号没闭合
+```
+
+---
+
+## A.2 以为 `pkg create` 生成了 build/install/log
+
+### 现象
+只跑 `ros2 pkg create`，却看到 `build/ install/ log/` 出现。
+
+### 真相：用 stat 看时间戳
+```bash
+stat -c '%y  %n' ~/ros2_ws/src ~/ros2_ws/build ~/ros2_ws/install
+```
+```
+17:15:32  src       ← pkg create
+17:14:18  build     ← ⭐ 更早的空编译
+```
+
+### ⭐ 职责边界
+| 命令 | 只动 |
+|---|---|
+| `ros2 pkg create` | **只创建 `src/<包名>/`** |
+| `colcon build` | **只创建/更新 `build/install/log`** |
+
+### ⭐⭐ 方法论
+**判断"谁产生了什么"，看时间戳 + 日志 + 缓存，不要靠记忆。**
+
+**三条交叉验证的例子：**
+| 检查 | 结果 | 推出 |
+|---|---|---|
+| `ls ~/ros2_ws` | 只有 src | 编译没执行过（0 包也建目录） |
+| `~/.colcon` 不存在 | 无缓存 | 从未成功构建 |
+| `command -v colcon` | 有 | 不是"命令找不到" |
+
+**→ 唯一结论：命令没跑。**
+
+---
+
+## A.3 `colcon` 不需要 source，`ros2` 需要
+
+| 命令 | 位置 | 要 source |
+|---|---|---|
+| `ros2` | `/opt/ros/humble/bin/` | ✅ 必须 |
+| **`colcon`** | **`/usr/bin/`**（apt 独立装） | ❌ 不需要 |
+
+---
+
+## A.4 VS Code Remote-SSH 首次连接卡在下载
+
+### 现象
+`~/.vscode-server` 只有几 MB，日志显示 `Downloading Visual Studio Code server`。
+
+### 实测速度
+| 位置 | 速度 | 184.9 MB |
+|---|---|---|
+| **VM（走 NAT）** | **0.05 MB/s** | **~48 分钟** |
+| **Windows 直连** | **1.99 MB/s** | **~1.5 分钟** |
+
+**⭐ 差 40 倍。**
+
+### 解决
+```json
+// VS Code settings.json
+"remote.SSH.localServerDownload": "always"
+```
+**然后 `Remote-SSH: Kill VS Code Server on Host` 清掉半成品，重连。**
+
+### 下载 URL 格式（注意冒号）
+```
+https://update.code.visualstudio.com/commit:<hash>/server-linux-x64/stable
+                                            ↑ 是【冒号】不是斜杠
+```
+
+---
+
+## A.5 空工作区编译也是"成功"
+
+```
+Summary: 0 packages finished [0.21s]     ← 退出码 0，但什么也没编
+```
+**⭐ 但仍会创建 build/install/log。验证要看 `install/<包名>/` 是否存在。**
+
+---
+
+## A.6 改 Python 代码忘了重新 build
+
+### 原因
+```
+ros2 run 执行 install/ 里的副本
+你改的是 src/ 里的源文件
+    ↓ ⚠️ 不同步
+    ↓ 必须重新 colcon build
+```
+
+### 解决
+```bash
+colcon build --packages-select mini_camera
+# 或（推荐）：改码免重编
+colcon build --packages-select mini_camera --symlink-install
+```
+
+---
+
+# 诊断工具箱
+
+## ① 判断"谁产生了什么"
+```bash
+stat -c '%y  %n' <目标>
+```
+
+## ② 判断"编译真的跑了吗"
+```bash
+ls ~/.colcon                              # 有缓存 = 编译过
+cat ~/ros2_ws/log/latest_build/events.log | tail -20
+ls ~/ros2_ws/install/<包名> 2>/dev/null
+```
+
+## ③ 判断"节点活着吗"
+```bash
+ros2 node list
+ros2 node info /<节点>
+ps aux | grep <进程名>
+```
+
+## ④ 判断"话题有数据吗"
+```bash
+ros2 topic list
+ros2 topic info <话题>       # Publisher / Subscription count
+ros2 topic hz <话题>
+ros2 topic echo <话题> --once
+```
+
+## ⑤ 判断"Python 语法对不对"（不运行）
+```bash
+python3 -m py_compile <文件>
+```
+
+## ⑥ 清理环境
+```bash
+pkill -f camera_publisher
+cd ~/ros2_ws && rm -rf build install log
+```

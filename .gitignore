@@ -1,0 +1,47 @@
+# ═══════════ ROS 2 构建产物（必须忽略）═══════════
+/build/
+/install/
+/log/
+
+# ═══════════ Python ═══════════
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+*.egg
+
+# ═══════════ C++ 编译产物 ═══════════
+*.o
+*.so
+*.a
+*.so.*
+*.exe
+
+# ═══════════ 编辑器 / IDE ═══════════
+.vscode/
+.vscode-server/
+.idea/
+*.swp
+*~
+*.swo
+
+# ═══════════ 系统文件 ═══════════
+.DS_Store
+Thumbs.db
+
+# ═══════════ 临时 / 备份 ═══════════
+*.bak
+*.tmp
+*.log
+*.orig
+*.rej
+
+# ═══════════ 大文件（按需调整）═══════════
+*.bag
+*.db3
+*.mcap
+*.lvx
+*.pcd
+*.ply
