@@ -349,3 +349,46 @@ def tick(self):
 **brain 里 `rclpy.ok()` 出现 **122 处** —— 到处防御。**
 
 ---
+
+---
+
+## A.12 ⭐ `--clean` 后的 "path doesn't exist" 警告
+
+### 现象
+```bash
+$ ./build_ws.sh --clean
+>>> 清理后重建
+WARNING: The path '/home/ubuntu/mini_robot/30_ros_ws/install/mini_camera'
+         in the environment variable AMENT_PREFIX_PATH doesn't exist
+```
+
+### 原因
+`rm -rf install/` 删了目录，但**当前 shell 的环境变量里还记着旧路径**。
+`source setup_env.sh` 只在文件存在时才 source，**不会移除已有条目**。
+
+### 修复
+**rm 之后，把指向本工作区的路径从这些变量里摘掉：**
+
+```bash
+drop_ws_paths() {
+    local var="$1"
+    local cur="${!var:-}"
+    [ -z "$cur" ] && return 0
+    local filtered
+    filtered=$(printf '%s\n' "$cur" | tr ':' '\n' | grep -v "^${MINI_WS}/" | paste -sd ':' - || true)
+    export "$var"="$filtered"
+}
+
+drop_ws_paths AMENT_PREFIX_PATH
+drop_ws_paths CMAKE_PREFIX_PATH
+drop_ws_paths LD_LIBRARY_PATH
+drop_ws_paths PYTHONPATH
+drop_ws_paths COLCON_PREFIX_PATH
+```
+
+### ⭐ 关键点
+- `${!var}` = bash 间接引用（用变量名取值）
+- `paste -sd ':' -` = 多行合并成冒号分隔
+- `grep -v ... || true` = 无匹配时 `grep` 返回 1，`pipefail` 下会让脚本退出
+
+---
