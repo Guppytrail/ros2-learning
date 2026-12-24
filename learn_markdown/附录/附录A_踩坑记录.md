@@ -296,3 +296,56 @@ nano file
 **`sed -i` 是"手术刀"级别操作 —— 改代码前先 `cp file file.bak`。**
 
 ---
+
+---
+
+## A.10 ⭐⭐ `VAR=value source script` 不生效
+
+### 现象
+```bash
+$ ROS_DOMAIN_ID=88 source setup_env.sh
+$ echo $ROS_DOMAIN_ID
+                          # ⭐ 空了！不是 88
+```
+
+### 原因
+**POSIX 规定：`VAR=value command` 的临时变量赋值**只对外部命令生效**，
+对 `source` / `export` / `cd` 这类 **shell 内建命令无效**。**
+
+### 正确做法
+```bash
+export ROS_DOMAIN_ID=88      # ⭐ 先 export
+source setup_env.sh
+# → ROS_DOMAIN_ID=88 ✅
+```
+
+---
+
+## A.11 ⭐⭐ 定时器回调里的 shutdown 竞态
+
+### 现象
+**Ctrl+C 关闭节点，偶发 Traceback：**
+```
+File ".../camera_publisher.py", line 47, in tick
+    self.pub.publish(msg)
+rclpy._rclpy_pybind11.InvalidHandle
+```
+
+### 原因
+**shutdown 开始后，队列里的定时器回调还会被执行一次，
+此时 `publish()` 的上下文已失效。**
+
+**⭐ 偶发（取决于 Ctrl+C 时机），很容易被忽略。**
+
+### 修复
+```python
+def tick(self):
+    if not rclpy.ok():      # ⭐ 防御
+        return
+    ...
+```
+
+### ⭐ 证据
+**brain 里 `rclpy.ok()` 出现 **122 处** —— 到处防御。**
+
+---

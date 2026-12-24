@@ -9,8 +9,7 @@ WS_ROOT="$HERE/.."
 
 # ⭐ 加载环境（set +u 包住）
 set +u
-source /opt/ros/humble/setup.bash
-source "$WS_ROOT/30_ros_ws/install/setup.bash"
+source "$HERE/../40_config/setup_env.sh"
 set -u
 
 # 后台启动相机

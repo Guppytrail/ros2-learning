@@ -15,10 +15,10 @@ WS_ROOT="$HERE/.."
 # ⭐ 关键：ROS 的 setup.bash 引用了未定义变量（AMENT_TRACE_SETUP_FILES 等），
 #    在 set -u 下会报 "unbound variable"。所以 source 前后要临时关/开 -u。
 set +u
-source /opt/ros/humble/setup.bash
+source "$HERE/../40_config/setup_env.sh"
 set -u
 
-cd "$WS_ROOT/30_ros_ws"
+cd "$MINI_WS/30_ros_ws"
 
 if [ "$#" -eq 0 ]; then
     echo ">>> 全量构建"

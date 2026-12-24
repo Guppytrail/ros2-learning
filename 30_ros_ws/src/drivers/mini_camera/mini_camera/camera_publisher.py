@@ -31,6 +31,11 @@ class CameraNode(Node):
 
     def tick(self):
         """定时器回调：构造一条 Image 消息并发布。"""
+        # ⭐ 防御：shutdown 过程中定时器可能还会触发一次，
+        #    此时 publish() 会因上下文失效抛 InvalidHandle/RCLError。
+        if not rclpy.ok():
+            return
+
         msg = Image()
 
         # ⭐ 关键：打时间戳（= 我们说的 time_domain: system）
