@@ -43,7 +43,7 @@ NameError: name 'XXX' is not defined
 
 ### 真相：用 stat 看时间戳
 ```bash
-stat -c '%y  %n' ~/ros2_ws/src ~/ros2_ws/build ~/ros2_ws/install
+stat -c '%y  %n' ~/mini_robot/30_ros_ws/src ~/mini_robot/30_ros_ws/build ~/mini_robot/30_ros_ws/install
 ```
 ```
 17:15:32  src       ← pkg create
@@ -62,7 +62,7 @@ stat -c '%y  %n' ~/ros2_ws/src ~/ros2_ws/build ~/ros2_ws/install
 **三条交叉验证的例子：**
 | 检查 | 结果 | 推出 |
 |---|---|---|
-| `ls ~/ros2_ws` | 只有 src | 编译没执行过（0 包也建目录） |
+| `ls ~/mini_robot/30_ros_ws` | 只有 src | 编译没执行过（0 包也建目录） |
 | `~/.colcon` 不存在 | 无缓存 | 从未成功构建 |
 | `command -v colcon` | 有 | 不是"命令找不到" |
 
@@ -145,8 +145,8 @@ stat -c '%y  %n' <目标>
 ## ② 判断"编译真的跑了吗"
 ```bash
 ls ~/.colcon                              # 有缓存 = 编译过
-cat ~/ros2_ws/log/latest_build/events.log | tail -20
-ls ~/ros2_ws/install/<包名> 2>/dev/null
+cat ~/mini_robot/30_ros_ws/log/latest_build/events.log | tail -20
+ls ~/mini_robot/30_ros_ws/install/<包名> 2>/dev/null
 ```
 
 ## ③ 判断"节点活着吗"
@@ -172,5 +172,5 @@ python3 -m py_compile <文件>
 ## ⑥ 清理环境
 ```bash
 pkill -f camera_publisher
-cd ~/ros2_ws && rm -rf build install log
+cd ~/mini_robot/30_ros_ws && rm -rf build install log
 ```

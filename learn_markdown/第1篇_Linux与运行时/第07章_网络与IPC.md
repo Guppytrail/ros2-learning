@@ -227,12 +227,12 @@ ss -ulpn | grep 9900     # → 应该能看到 DDS 端口
 
 **终端 A：**
 ```bash
-python3 -u ~/udp_receiver.py
+python3 -u ~/mini_robot/learn_markdown/实验脚本/第07章_网络与IPC/udp_receiver.py
 ```
 
 **终端 B：**
 ```bash
-python3 -u ~/udp_sender.py
+python3 -u ~/mini_robot/learn_markdown/实验脚本/第07章_网络与IPC/udp_sender.py
 ```
 
 **终端 C（手动发包）：**
@@ -346,7 +346,7 @@ echo "ROS_DOMAIN_ID = ${ROS_DOMAIN_ID:-0(默认)}"
 
 **脚本**（本书配套 `tcp_udp_compare.py`）：
 ```bash
-python3 -u ~/tcp_udp_compare.py
+python3 -u ~/mini_robot/learn_markdown/实验脚本/第07章_网络与IPC/tcp_udp_compare.py
 ```
 
 **实测输出（各发 1000 条 × 1KB）：**

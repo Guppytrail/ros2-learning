@@ -242,12 +242,12 @@ enable_publish_extrinsic: true
 **步骤**：
 ```bash
 # 终端 A：启动发布者 + 订阅者
-source /opt/ros/humble/setup.bash && source ~/ros2_ws/install/setup.bash
+source /opt/ros/humble/setup.bash && source ~/mini_robot/30_ros_ws/install/setup.bash
 ros2 run mini_camera camera_publisher &
 ros2 run mini_camera camera_subscriber &
 
 # 终端 B：⭐ 看详细 QoS
-source /opt/ros/humble/setup.bash && source ~/ros2_ws/install/setup.bash
+source /opt/ros/humble/setup.bash && source ~/mini_robot/30_ros_ws/install/setup.bash
 ros2 topic info -v /camera/color/image_raw
 ```
 
@@ -283,10 +283,10 @@ Subscription count: 1
 **第 1 组（⭐ 不兼容）**
 ```bash
 # 终端 A
-python3 -u ~/qos_pub.py --reliability best_effort
+python3 -u ~/mini_robot/learn_markdown/实验脚本/第09章_QoS/qos_pub.py --reliability best_effort
 
 # 终端 B（新标签页）
-python3 -u ~/qos_sub.py --reliability reliable
+python3 -u ~/mini_robot/learn_markdown/实验脚本/第09章_QoS/qos_sub.py --reliability reliable
 ```
 
 **⭐ 你会看到：** 订阅者每秒打印 `已收到 0 条`，**永远不变，也没有任何报错！**
@@ -294,24 +294,24 @@ python3 -u ~/qos_sub.py --reliability reliable
 **第 2 组（兼容）**
 ```bash
 # 终端 A
-python3 -u ~/qos_pub.py --reliability reliable
+python3 -u ~/mini_robot/learn_markdown/实验脚本/第09章_QoS/qos_pub.py --reliability reliable
 
 # 终端 B
-python3 -u ~/qos_sub.py --reliability reliable
+python3 -u ~/mini_robot/learn_markdown/实验脚本/第09章_QoS/qos_sub.py --reliability reliable
 ```
 **⭐ 你会看到：** `已收到 4 条` → `8 条` → 递增
 
 **第 3 组（兼容）**
 ```bash
-python3 -u ~/qos_pub.py --reliability reliable       # A
-python3 -u ~/qos_sub.py --reliability best_effort    # B
+python3 -u ~/mini_robot/learn_markdown/实验脚本/第09章_QoS/qos_pub.py --reliability reliable       # A
+python3 -u ~/mini_robot/learn_markdown/实验脚本/第09章_QoS/qos_sub.py --reliability best_effort    # B
 ```
 **⭐ 你会看到：** 递增
 
 **第 4 组（兼容）**
 ```bash
-python3 -u ~/qos_pub.py --reliability best_effort     # A
-python3 -u ~/qos_sub.py --reliability best_effort     # B
+python3 -u ~/mini_robot/learn_markdown/实验脚本/第09章_QoS/qos_pub.py --reliability best_effort     # A
+python3 -u ~/mini_robot/learn_markdown/实验脚本/第09章_QoS/qos_sub.py --reliability best_effort     # B
 ```
 **⭐ 你会看到：** 递增
 
@@ -330,20 +330,20 @@ python3 -u ~/qos_sub.py --reliability best_effort     # B
 **实验 A（VOLATILE，默认）**
 ```bash
 # 终端 A：先启动发布者，等 3 秒
-python3 -u ~/qos_pub2.py --durability volatile
+python3 -u ~/mini_robot/learn_markdown/实验脚本/第09章_QoS/qos_pub2.py --durability volatile
 
 # 终端 B：3 秒后才启动订阅者
-python3 -u ~/qos_sub2.py --durability volatile
+python3 -u ~/mini_robot/learn_markdown/实验脚本/第09章_QoS/qos_sub2.py --durability volatile
 ```
 **⭐ 你会看到：** 订阅者第 1 秒收到 **2 条左右**（只有订阅之后的）
 
 **实验 B（⭐ TRANSIENT_LOCAL）**
 ```bash
 # 终端 A：先启动发布者，等 3 秒
-python3 -u ~/qos_pub2.py --durability transient_local
+python3 -u ~/mini_robot/learn_markdown/实验脚本/第09章_QoS/qos_pub2.py --durability transient_local
 
 # 终端 B：3 秒后才启动订阅者
-python3 -u ~/qos_sub2.py --durability transient_local
+python3 -u ~/mini_robot/learn_markdown/实验脚本/第09章_QoS/qos_sub2.py --durability transient_local
 ```
 **⭐ 你会看到：** 订阅者第 1 秒收到 ⭐ **8 条**（含历史！）
 
