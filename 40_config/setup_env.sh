@@ -29,9 +29,18 @@ if [ -f "$MINI_WS/30_ros_ws/install/setup.bash" ]; then
     source "$MINI_WS/30_ros_ws/install/setup.bash"
 fi
 
-# ⑤ ⭐ DDS 域：外部没设就用 host.env 里的
-#    （允许临时覆盖：ROS_DOMAIN_ID=88 source setup_env.sh）
-export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-$MINI_ROS_DOMAIN_ID}"
+# ⑤ ⭐ DDS 域：外部没设（空或 0）就用 host.env 里的
+#
+#    ⭐ 为什么把 0 也当作"未设置"？
+#       ROS 2 的默认域就是 0 —— 它通常意味着"没配过"，
+#       这种情况应该用本机配置（host.env 里的 MINI_ROS_DOMAIN_ID）。
+#
+#    ⭐ 允许临时覆盖：
+#       export ROS_DOMAIN_ID=88
+#       source ~/mini_robot/40_config/setup_env.sh
+case "${ROS_DOMAIN_ID-}" in
+    ""|0) export ROS_DOMAIN_ID="$MINI_ROS_DOMAIN_ID" ;;
+esac
 
 # ⑥ PATH 加 50_scripts（这样能直接敲 build_ws.sh）
 export PATH="$MINI_WS/50_scripts:$PATH"
