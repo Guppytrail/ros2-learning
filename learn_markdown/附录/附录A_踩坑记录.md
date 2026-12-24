@@ -174,3 +174,30 @@ python3 -m py_compile <文件>
 pkill -f camera_publisher
 cd ~/mini_robot/30_ros_ws && rm -rf build install log
 ```
+
+---
+
+## A.7 ⭐⭐ `set -u` 打断 `source setup.bash`
+
+### 现象
+```bash
+$ ./build_ws.sh
+/opt/ros/humble/setup.bash: line 8: AMENT_TRACE_SETUP_FILES: unbound variable
+```
+
+### 原因
+脚本里 `set -euo pipefail` 的 `-u`（未定义变量即报错），
+而 ROS 的 `setup.bash` 内部引用了通常未定义的 `AMENT_TRACE_SETUP_FILES`。
+
+### 修复
+```bash
+set +u                                  # ⭐ 先关 -u
+source /opt/ros/humble/setup.bash
+set -u                                  # ⭐ 再恢复
+```
+
+### ⭐ 教训
+**任何在 `set -euo pipefail` 脚本里 source ROS 环境的地方，都要用 `set +u` 包起来。**
+brain 的 `50_scripts/build_ws.sh` 里就有这对 `set +u` / `set -u`。
+
+---
