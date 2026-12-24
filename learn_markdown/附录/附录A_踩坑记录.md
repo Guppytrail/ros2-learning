@@ -201,3 +201,52 @@ set -u                                  # ⭐ 再恢复
 brain 的 `50_scripts/build_ws.sh` 里就有这对 `set +u` / `set -u`。
 
 ---
+
+---
+
+## A.8 ⭐⭐⭐ rclpy 收到 Ctrl+C 抛的是 `ExternalShutdownException`
+
+### 现象
+```python
+try:
+    rclpy.spin(node)
+except KeyboardInterrupt:      # 只捕获这个
+    pass
+```
+
+**Ctrl+C 退出时日志刷 Traceback：**
+```
+Traceback (most recent call last):
+  File ".../camera_publisher.py", line 68, in main
+    rclpy.spin(node)
+rclpy.executors.ExternalShutdownException
+```
+
+### 原因
+**ROS 2 的 rclpy 自己接管了 SIGINT：
+终端 Ctrl+C / `kill -INT` 到达后，rclpy 抛出 `ExternalShutdownException`，
+而不是 Python 默认的 `KeyboardInterrupt`。**
+
+### 修复
+```python
+from rclpy.executors import ExternalShutdownException
+
+try:
+    rclpy.spin(node)
+except (KeyboardInterrupt, ExternalShutdownException):   # ⭐ 两个都捕获
+    pass
+finally:
+    node.destroy_node()
+    if rclpy.ok():
+        rclpy.shutdown()
+```
+
+### ⭐ 证据
+**brain 工程里 `ExternalShutdownException` 出现 **75 处**（8+ 个文件）。
+标准写法就是 `except (KeyboardInterrupt, ExternalShutdownException):`。**
+
+### 影响
+- 不处理 → 每次退出都刷 Traceback、退出码非 0、systemd 记为失败
+- 处理了 → 干净退出，systemd 认为是"正常停止"
+
+---

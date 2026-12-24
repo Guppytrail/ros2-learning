@@ -1,4 +1,5 @@
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from sensor_msgs.msg import Image
 
@@ -37,7 +38,7 @@ def main(args=None):
     node = CameraSubscriber()
     try:
         rclpy.spin(node)        # ⭐ 在这里等消息，收到就调 on_image
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()
