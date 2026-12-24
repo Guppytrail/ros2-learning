@@ -1,0 +1,11 @@
+{
+    "schema_version": 1,
+    "description": "开发环境基线：只编相机驱动（drivers/），跳过未来要加的 control/vision/sim",
+    "base_paths": [
+        "30_ros_ws/src/drivers"
+    ],
+    "targets": [
+        "mini_camera",
+        "mini_camera_cpp"
+    ]
+}
