@@ -2,6 +2,7 @@
 /30_ros_ws/build/
 /30_ros_ws/install/
 /30_ros_ws/log/
+/log/
 
 # ═══════════ Python ═══════════
 __pycache__/
