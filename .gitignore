@@ -1,7 +1,7 @@
 # ═══════════ ROS 2 构建产物（必须忽略）═══════════
-/build/
-/install/
-/log/
+/30_ros_ws/build/
+/30_ros_ws/install/
+/30_ros_ws/log/
 
 # ═══════════ Python ═══════════
 __pycache__/
@@ -38,7 +38,7 @@ Thumbs.db
 *.orig
 *.rej
 
-# ═══════════ 大文件（按需调整）═══════════
+# ═══════════ 大文件 ═══════════
 *.bag
 *.db3
 *.mcap
