@@ -250,3 +250,49 @@ finally:
 - 处理了 → 干净退出，systemd 认为是"正常停止"
 
 ---
+
+---
+
+## A.9 ⭐⭐ `echo >>` 会拼接到最后一行 / `sed -i` 会误删
+
+### 现象（我在做对照实验时踩的）
+
+```bash
+# ① 文件末尾没有换行符
+$ echo '# 测试注释' >> camera_publisher.py
+
+# ② 结果：注释拼到了 main() 同一行！
+if __name__ == '__main__':
+    main()# 测试注释        ← ⚠️ 粘在一起了
+
+# ③ 然后清理时
+$ sed -i '/测试注释/d' camera_publisher.py
+# ⚠️ 删整行 → 把 main() 也删了！
+
+# ④ 结果语法坏了
+IndentationError: expected an indented block after 'if' statement
+```
+
+### 原因
+| 操作 | 坑 |
+|---|---|
+| `echo ... >> file` | 文件末尾无 `
+` 时，会**拼接到最后一行末尾** |
+| `sed -i '/pattern/d'` | 删除**整行**，不管这行还有什么代码 |
+
+### ✅ 安全做法
+```bash
+# ① 追加前先确保换行
+echo "" >> file && echo "# 注释" >> file
+
+# ② 或直接用 Python（最安全）
+python3 -c "open('file','a').write('\n# 注释\n')"
+
+# ③ 改代码用 nano/vim，别用 sed
+nano file
+```
+
+### ⭐ 教训
+**`sed -i` 是"手术刀"级别操作 —— 改代码前先 `cp file file.bak`。**
+
+---
