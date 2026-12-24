@@ -1,0 +1,24 @@
+# 复位相机
+# 谁调：运维脚本、诊断工具、上层恢复逻辑
+#
+# ⭐ 比 std_srvs/Trigger 强的地方：
+#   - 带模式选择（重启 / 重配置）
+#   - 返回复位前的状态（方便判断是否真的需要复位）
+#   - 拒绝原因（不是简单的 success/fail）
+
+# 复位模式
+uint8 MODE_RESTART=0        # 完全重启节点内部状态
+uint8 MODE_RECONFIGURE=1    # 只重读参数，不重启计数
+
+uint8 mode
+
+---
+
+# 是否成功
+bool success
+
+# 说明（成功时是"重置前 seq=N"，失败时是拒绝原因）
+string message
+
+# 复位前的累计帧数（方便记录）
+uint64 previous_frames

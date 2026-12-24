@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>mini_camera_msgs</name>
+  <version>0.1.0</version>
+  <description>Mini camera 的自定义消息与服务（学习 brain 的 body6_interfaces）</description>
+  <maintainer email="ubuntu@example.com">Mini Robot Developer</maintainer>
+  <license>Apache-2.0</license>
+
+  <!-- ⭐ 消息包必须用 ament_cmake -->
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- ⭐⭐ 消息生成器（必需） -->
+  <buildtool_depend>rosidl_default_generators</buildtool_depend>
+
+  <!-- 消息里用到的依赖 -->
+  <depend>builtin_interfaces</depend>
+
+  <!-- ⭐ 运行时库（必需） -->
+  <exec_depend>rosidl_default_runtime</exec_depend>
+
+  <!-- ⭐⭐ 声明"我是接口包"（必需，否则找不到生成的类型） -->
+  <member_of_group>rosidl_interface_packages</member_of_group>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
