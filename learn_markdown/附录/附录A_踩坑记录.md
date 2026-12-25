@@ -578,3 +578,88 @@ install_scripts=$base/lib/<package_name>
 可以 `cat` 一个 `ros2 pkg create` 生成的包来对照。**
 
 ---
+
+---
+
+## A.18 ⭐⭐⭐ 墙钟会突然跳 1.9 秒（VMware Tools + NTP 打架）
+
+### 现象
+**做时间戳统计的 30 秒测试里，中间突然有一帧"延迟"算出来 1.98 秒：**
+
+```
+t=19s  wall=19.002  mono=19.002   ← 正常
+t=22s  wall=21.769  mono=19.824   ← ⚠️ 差了 1.945 秒！
+t=25s  wall=25.001  mono=24.994   ← 又恢复正常
+```
+
+### 排查
+
+**① 先排除"VM 挂起"：**
+```bash
+$ python3 -c "import time; print(time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic())"
+-0.000      # BOOTTIME == MONOTONIC → 没挂起过
+```
+
+**② 再看时间同步服务：**
+```bash
+$ vmware-toolbox-cmd timesync status
+Enabled                                    # ⭐ VMware Tools 在同步
+
+$ systemctl is-active systemd-timesyncd
+active                                     # ⭐ NTP 也在同步
+```
+
+### 原因
+**两个服务都想调 VM 的墙钟：**
+```
+VMware Tools timesync  ──┐
+                          ├──→ 都想"校正"墙钟
+systemd-timesyncd (NTP) ──┘
+                          ↓
+            VM 卡顿时内部时钟落后
+                          ↓
+            两个服务抢着校正 → 一次拨快 1.945 秒
+```
+
+### ⭐⭐ 影响
+```
+用 time.time() 算间隔
+    ↓
+时钟跳变时算出 1.98 秒的"假延迟"
+    ↓
+如果是健康检查（如 brain 的 JB-07-2007）
+    ↓
+⚠️ 误报警 → blocks_enable: true → 机器人被拒绝使能
+    ↓
+⭐⭐ 一次 NTP 调整就能让机器人"无缘无故"动不了
+```
+
+### ✅ 修复
+
+**① 代码层：算间隔一律用 `time.monotonic()`**
+```python
+# ❌ 用墙钟
+start = time.time()
+elapsed = time.time() - start    # 时钟跳变时错
+
+# ✅ 用单调时钟
+start = time.monotonic()
+elapsed = time.monotonic() - start
+```
+
+**② 系统层：只保留一个时间同步源**
+```bash
+# 二选一
+sudo systemctl disable --now systemd-timesyncd
+# 或
+vmware-toolbox-cmd timesync disable
+```
+
+### ⭐ 教训
+**VM 环境有两个时钟同步源是常见配置错误。
+真机通常只有一个 NTP，不会有这个问题。**
+
+**⭐⭐ 但这个坑很好地证明了：**
+> **"算时间间隔必须用单调时钟"不是理论洁癖，是真的会踩到。**
+
+---
