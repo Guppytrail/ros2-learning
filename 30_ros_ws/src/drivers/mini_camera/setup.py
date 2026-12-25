@@ -1,3 +1,6 @@
+import glob
+import os
+from setuptools import setup
 from setuptools import find_packages, setup
 
 package_name = 'mini_camera'
@@ -10,6 +13,11 @@ setup(
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
+        # ⭐ 新增：安装 config/ 和 launch/ 目录
+        (os.path.join('share', package_name, 'config'),
+            glob.glob('config/*.yaml')),
+        (os.path.join('share', package_name, 'launch'),
+            glob.glob('launch/*.launch.py')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,

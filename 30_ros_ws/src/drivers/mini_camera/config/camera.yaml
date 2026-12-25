@@ -1,0 +1,25 @@
+# ============================================
+# camera_publisher 的参数
+#
+# ⭐ 格式说明（ROS 2 标准参数文件）：
+#   第一层：节点名
+#   第二层：ros__parameters（固定写法）
+#   第三层：参数键值
+#
+# ⭐ 优先级（启动时）：
+#   命令行 --ros-args -p xxx:=yyy  >  这个 YAML  >  代码里的 declare_parameter 默认值
+# ============================================
+camera_publisher:
+  ros__parameters:
+    # 发布帧率
+    fps: 20.0
+
+    # 图像尺寸（假数据，故意很小以避免 Python 处理太慢）
+    width: 200
+    height: 150
+
+    # 坐标系标签（TF 树里的名字）
+    frame_id: camera_color_optical_frame
+
+    # 话题名
+    image_topic: /camera/color/image_raw
