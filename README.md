@@ -35,8 +35,10 @@ mini_robot/
 ├── 30_ros_ws/                  # ⭐ ROS 2 工作区
 │   └── src/
 │       ├── drivers/            # ⭐ 传感器驱动
-│       │   ├── mini_camera/        # 相机（Python）
-│       │   └── mini_camera_cpp/    # 相机（C++）
+│       │   ├── mini_camera/        # 假相机（教学用，发假数据）
+│       │   ├── mini_camera_cpp/    # 假相机（C++ 版）
+│       │   ├── mini_camera_msgs/   # ⭐ 自定义消息（CameraStatus/ResetCamera）
+│       │   └── mini_camera_real/   # ⭐ 真实相机监控（RealSense D435i）
 │       ├── control/            # 运动控制（动作）
 │       ├── vision/             # 视觉处理
 │       ├── sim/                # 仿真

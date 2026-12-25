@@ -392,3 +392,189 @@ drop_ws_paths COLCON_PREFIX_PATH
 - `grep -v ... || true` = 无匹配时 `grep` 返回 1，`pipefail` 下会让脚本退出
 
 ---
+
+---
+
+## A.13 ⭐⭐⭐ VMware 虚拟机的 USB 只有 1.1（D435i 插上不识别）
+
+### 现象
+**RealSense D435i 插到电脑上，Windows 设备管理器看不到，VM 里 `lsusb` 也看不到。**
+
+### 原因
+**VM 的 `.vmx` 配置里 `usb_xhci.present = "FALSE"` → 只有 USB 1.1（12 Mbps）控制器。**
+
+```
+$ lsusb -t
+Bus 01: uhci_hcd/2p, 12M      ← ⚠️ 只有 USB 1.1
+```
+
+**D435i 需要 USB 3.0（5 Gbps），12 Mbps 完全不够。**
+
+### 修复
+**关闭 VM，改 `.vmx`：**
+```ini
+usb_xhci.present = "TRUE"
+```
+
+**重启后：**
+```
+$ lsusb -t
+Bus 03: xhci_hcd/4p, 10000M   ← ⭐ USB 3.1
+Bus 02: xhci_hcd/4p, 480M     ← USB 2.0
+```
+
+### ⭐ 教训
+**VMware 默认不开 USB 3.0。要用 USB 摄像头/高速设备必须手动开。**
+
+---
+
+## A.14 ⭐⭐ `uvcvideo` 模块不存在（UVC 摄像头全不认）
+
+### 现象
+```bash
+$ sudo modprobe uvcvideo
+modprobe: FATAL: Module uvcvideo not found in directory /lib/modules/5.15.0-208-generic
+```
+
+**没有 `uvcvideo` 就没有 `/dev/video*`，任何 UVC 摄像头都用不了。**
+
+### 原因
+**Ubuntu 的 UVC 驱动在 `linux-modules-extra` 包里，默认可能没装。**
+
+```bash
+$ dpkg -l | grep linux-modules
+ii  linux-modules-5.15.0-208-generic          ← 只有基础模块
+（没有 linux-modules-extra）
+```
+
+### 修复
+```bash
+sudo apt install -y linux-modules-extra-$(uname -r)
+sudo modprobe uvcvideo
+```
+
+**验证：**
+```bash
+$ lsmod | grep uvc
+uvcvideo              118784  0
+videobuf2_vmalloc      20480  1 uvcvideo
+videodev              258048  3 ...
+```
+
+### ⭐ 教训
+**`linux-modules-5.15.0-xxx` 和 `linux-modules-extra-5.15.0-xxx` 是两个包。
+摄像头、WiFi、蓝牙等驱动常在 extra 里。**
+
+---
+
+## A.15 ⭐⭐ USB autosuspend 导致设备自动断开
+
+### 现象
+**相机插上后工作几十秒，突然断开：**
+```
+[224.7] usb 3-1: new SuperSpeed USB device number 2 using xhci_hcd
+[269.3] usb 3-1: USB disconnect, device number 2    ← ⚠️ 45 秒后断开
+```
+
+### 原因
+**Linux USB 自动挂起省电机制：**
+```bash
+$ cat /sys/module/usbcore/parameters/autosuspend
+2          # 2 秒无活动就挂起
+```
+
+### 修复（临时）
+```bash
+sudo sh -c 'echo -1 > /sys/module/usbcore/parameters/autosuspend'
+```
+
+### 修复（永久，写进 `/etc/rc.local` 或 udev 规则）
+```bash
+# /etc/udev/rules.d/50-usb-power.rules
+ACTION=="add", SUBSYSTEM=="usb", TEST=="power/control", ATTR{power/control}="on"
+```
+
+### ⭐ 教训
+**USB 设备莫名断连，先查 `autosuspend`。**
+
+---
+
+## A.16 ⭐⭐⭐ VMware USB 直通带宽只有约 10-12 MB/s
+
+### 现象
+**RealSense D435i 在 VMware 虚拟机里：**
+
+| 分辨率@帧率 | 数据量 | 实测 | 目标 |
+|---|---|---|---|
+| 640×480@30 | 27.6 MB/s | **8~11 Hz** | 30 |
+| 640×480@15 | 13.8 MB/s | **3.5 Hz** | 15 |
+| 848×480@10 | 12.2 MB/s | 10.8 Hz | 10 |
+| **424×240@30** | **9.2 MB/s** | **30.0 Hz** ✅ | 30 |
+
+### 原因
+**VMware USB 直通的等时传输（isochronous）效率远低于原生 USB。
+实测带宽上限约 10-12 MB/s（原生 USB 3.0 可达 400 MB/s）。**
+
+**注意：不是 CPU 问题（实测 CPU 空闲 89%），纯粹是 USB 传输瓶颈。**
+
+### 结论
+```
+如果要在 VM 里用 USB 相机：
+    ↓
+必须降低分辨率/帧率，让数据量 < 10 MB/s
+    ↓
+424x240@30（9.2 MB/s）是性能与画质的最佳平衡点
+```
+
+**⭐⭐ 真机（直接装 Ubuntu）不受此限 —— 640×480@30 完全没问题。**
+
+### ⭐ 教训
+**虚拟化会损失 USB 带宽。做视觉/高帧率项目，真机优于虚拟机。**
+
+---
+
+## A.17 ⭐ `setup.cfg` 的 `$base` 写法（新建 Python 包必踩）
+
+### 现象
+```bash
+$ ros2 launch mini_camera_real realsense_monitor.launch.py
+[ERROR] package 'mini_camera_real' found, but libexec directory
+        'install/mini_camera_real/lib/mini_camera_real' does not exist
+```
+
+**包编译成功了，但可执行文件找不到。**
+
+### 原因
+**`setup.cfg` 写错：**
+```ini
+# ❌ 错：第二个 $base 应该是包名，不是变量
+[develop]
+script_dir=$base/lib/$base
+[install]
+install_scripts=$base/bin
+```
+
+**`$base` 是**字面量**（colcon 会替换成 install 目录），后面必须跟**真实包名**。**
+
+### 修复
+```ini
+# ✅ 对
+[develop]
+script_dir=$base/lib/mini_camera_real
+[install]
+install_scripts=$base/lib/mini_camera_real
+```
+
+**⭐ 标准 ROS 2 Python 包的 `setup.cfg`：**
+```ini
+[develop]
+script_dir=$base/lib/<package_name>
+[install]
+install_scripts=$base/lib/<package_name>
+```
+
+### ⭐ 教训
+**新建 Python 包时，`setup.cfg` 里两处都要写包名。
+可以 `cat` 一个 `ros2 pkg create` 生成的包来对照。**
+
+---

@@ -1,0 +1,25 @@
+# ============================================
+# RealSense D435i 配置
+#
+# ⭐ 为什么单独一个域（42）？
+#    和 brain 的域（10）隔离，避免调试时串台。
+# ============================================
+
+# DDS 域（独立，避免和其他系统冲突）
+ros_domain_id: 42
+
+# 彩色流配置
+# ⭐ 分辨率选择依据（VMware USB 直通带宽约 10-12 MB/s）：
+#   424x240x30 =  9.2 MB/s  → 30 fps 流畅 ✅
+#   640x480x30 = 27.6 MB/s  → 只有 8-11 fps ❌
+#   848x480x10 = 12.2 MB/s  → 10.8 fps
+color_profile: 424x240x30
+
+# 是否启用深度流（会增加带宽）
+enable_depth: false
+
+# 是否启用 IMU
+enable_imu: false
+
+# 相机话题前缀（realsense2_camera 默认 /camera/camera）
+camera_namespace: /camera/camera
