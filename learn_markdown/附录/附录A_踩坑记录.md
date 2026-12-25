@@ -634,7 +634,7 @@ systemd-timesyncd (NTP) ──┘
 ⭐⭐ 一次 NTP 调整就能让机器人"无缘无故"动不了
 ```
 
-### ✅ 修复
+### ✅ 修复（含验证）
 
 **① 代码层：算间隔一律用 `time.monotonic()`**
 ```python
@@ -647,19 +647,88 @@ start = time.monotonic()
 elapsed = time.monotonic() - start
 ```
 
-**② 系统层：只保留一个时间同步源**
+**② 系统层：禁用 VMware Tools 的 timesync（保留 NTP）**
+
 ```bash
-# 二选一
-sudo systemctl disable --now systemd-timesyncd
-# 或
-vmware-toolbox-cmd timesync disable
+sudo vmware-toolbox-cmd timesync disable
 ```
 
-### ⭐ 教训
-**VM 环境有两个时钟同步源是常见配置错误。
-真机通常只有一个 NTP，不会有这个问题。**
+**⭐⭐ 关键：方向不能搞反！**
 
-**⭐⭐ 但这个坑很好地证明了：**
-> **"算时间间隔必须用单调时钟"不是理论洁癖，是真的会踩到。**
+| 做法 | 结果 |
+|---|---|
+| ❌ 禁 `systemd-timesyncd`、留 VMware Tools | **还跳 1.919 秒** |
+| ✅ 禁 VMware Tools、留 NTP | **0 次跳变** |
+
+**为什么：**
+```
+VMware Tools timesync = 直接 step（跳变）
+systemd-timesyncd/NTP = 平滑 slew（除非偏差过大）
+    ↓
+⭐⭐ 跳变的元凶是 VMware Tools，不是 NTP
+```
+
+### ⭐⭐⭐ 验证数据
+
+**修复前：**
+```
+45 秒测试：
+  跳变次数(>100ms): 1 / 45
+  最大 |wall-mono|: 1.9191 秒
+  NTP Jitter: 1.465 秒（⚠️ 公网 NTP + 双源打架）
+```
+
+**修复后：**
+```
+45 秒测试：
+  跳变次数(>100ms): 0 / 45
+  最大 |wall-mono|: 0.0000 秒
+  NTP Jitter: 3.710 毫秒      ← ⭐ 降 400 倍
+  System clock synchronized: yes
+```
+
+**⭐⭐⭐ 一张表看清：**
+
+| 指标 | 修复前 | 修复后 |
+|---|---|---|
+| 跳变次数（45 秒） | 1 | **0** |
+| 最大偏差 | 1.919 秒 | **0.0000 秒** |
+| NTP Jitter | 1.465 秒 | **3.7 毫秒** |
+
+### ⭐⭐ 生产环境有没有这个问题？
+
+**分两层看：**
+
+| 问题 | 生产环境（Jetson） | 说明 |
+|---|---|---|
+| **VMware Tools 跳变** | ❌ **没有** | 纯虚拟化 artifact |
+| **NTP 时钟跳变** | ⚠️ **有** | Jetson 无 RTC 电池 → 开机时间错 → NTP 首次同步跳几小时 |
+| **需要单调时钟** | ✅ **必须** | 无论哪里 |
+
+**⭐⭐ brain 专门在防这个（`10_brains.sh`）：**
+
+```bash
+if timedatectl show -p NTPSynchronized --value 2>/dev/null | grep -qi yes; then
+    :   # 正常
+else
+    warn_l2 JB-01-3006 "系统时间未与 NTP 同步"    # ⭐ 告警
+fi
+```
+
+**⭐ brain 用的是 **chrony**（不是 systemd-timesyncd），有专门的错误码：**
+```
+JB-01-3006  系统时间未与 NTP 同步
+JB-01-30xx  chrony 状态异常
+```
+
+**⭐⭐⭐ 所以：**
+```
+VMware Tools timesync  = VM 特有（该禁）
+NTP / chrony           = 生产必须有（brain 有告警码）
+算间隔用单调时间        = ⭐ 无论哪里都该遵守
+```
+
+**⭐⭐ 这个坑最好的价值：它**真的**演示了"墙钟会跳"不是理论，
+而是在**你的开发环境里就能碰到**的事情。**
 
 ---
