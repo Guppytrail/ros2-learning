@@ -55,6 +55,9 @@ class RealCameraMonitor(Node):
         self._width = 0
         self._height = 0
         self._encoding = ''
+        # ⭐ 丢帧检测预热：前 N 帧不判（避免启动期伪丢帧）
+        self._drop_warmup = 10
+        self._stamp_offset_sec = None
         # ⭐ 时间戳偏差统计（第 12 章内容）
         self._stamp_offset_first = None
         self._stamp_offset_last = None
@@ -86,9 +89,10 @@ class RealCameraMonitor(Node):
         now = time.monotonic()
         self._fps_window.append(now)
 
-        # ⭐⭐ 用**消息时间戳**检测丢帧（更精确，第 12 章重点）
+        # ⭐⭐ 用**消息时间戳**检测丢帧（硬件时间戳超稳，实测 std=0.002ms）
+        #    ⚠️ 但启动前 N 帧不算（首帧间隔无参考，会误报）
         stamp = msg.header.stamp.sec + msg.header.stamp.nanosec / 1e9
-        if self._last_stamp is not None:
+        if self._last_stamp is not None and self.frame_count > self._drop_warmup:
             dt = stamp - self._last_stamp
             expected_dt = 1.0 / self.target_fps
             # 间隔超过 1.5 倍预期 → 中间丢了帧
