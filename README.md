@@ -120,6 +120,80 @@ mini_robot/
 
 ---
 
+## 📦 第三方源码（vendor）说明
+
+### ⭐ 为什么有些包在 git 里，有些不在
+
+| 类型 | 例子 | 进 git? | 为什么 |
+|---|---|---|---|
+| **我们写的** | `mini_camera*` | ✅ | 自己的代码，要版本管理 |
+| **第三方源码** | `realsense-ros/` (94 MB) | ❌ **不进** | 体积大、可重新下载、不是我们的代码 |
+
+### ⭐ 新克隆后怎么获取第三方源码
+
+```bash
+./50_scripts/setup/fetch_vendor.sh          # 下载所有缺失的
+./50_scripts/setup/fetch_vendor.sh --check  # 只检查不下载
+```
+
+### ⭐⭐ 版本矩阵（重要！编译前必看）
+
+| 包 | 版本 | 依赖 |
+|---|---|---|
+| **`realsense-ros`**（源码，工作区） | **4.59.2** | `librealsense2 >= 2.59.0` |
+| **`librealsense2`**（SDK，apt 装） | **2.59.2** | — |
+| `ros-humble-realsense2-camera`（apt 装） | 4.59.2 | 被工作区版本覆盖 |
+
+**⚠️ 版本必须匹配：**
+```
+realsense-ros 4.60.0  →  需要 librealsense2 2.60.0（截至 2026-12 未发布）
+realsense-ros 4.59.2  →  需要 librealsense2 >= 2.59.0  ← ✅ 我们用的
+```
+
+**⭐⭐ 验证命令：**
+```bash
+# SDK 版本
+dpkg -l ros-humble-librealsense2 | tail -1
+
+# 源码要求的版本
+grep 'find_package(realsense2 ' \
+    30_ros_ws/src/drivers/realsense-ros/realsense2_camera/CMakeLists.txt
+
+# 当前生效的是哪份
+source ~/mini_robot/40_config/setup_env.sh
+ros2 pkg prefix realsense2_camera
+#   工作区版: ~/mini_robot/30_ros_ws/install/realsense2_camera  ← 优先
+#   apt 版:   /opt/ros/humble                                   ← 被覆盖
+```
+
+### ⭐⭐⭐ 为什么 SDK 在系统，wrapper 在工作区
+
+```
+SDK（librealsense2.so）:
+    Intel 在 Linux 上只通过 ROS apt 分发（GitHub Releases 只有 Windows exe）
+    → 只能装在系统：/opt/ros/humble/lib/x86_64-linux-gnu/
+
+ROS wrapper（realsense2_camera）:
+    源码放在工作区 → 我们编译 → overlay 优先于 apt 版本
+    → 只有一份生效（工作区那份）
+```
+
+**⭐ 对比 Orbbec（brain）：他们把 SDK 预编译库（14MB×2架构）直接塞进 ROS 仓库，
+所以能"一个目录搞定"。RealSense 没这么做。**
+
+### ⭐ 编译
+
+```bash
+# 第一次：下载源码
+./50_scripts/setup/fetch_vendor.sh
+
+# 编译（约 2.5 分钟，2 核）
+cd 30_ros_ws && source /opt/ros/humble/setup.bash
+colcon build --packages-up-to realsense2_camera --cmake-args -DCMAKE_BUILD_TYPE=Release
+```
+
+---
+
 ## 🚀 快速开始
 
 ```bash

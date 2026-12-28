@@ -46,3 +46,5 @@ Thumbs.db
 *.lvx
 *.pcd
 *.ply
+# ═══════════ 第三方源码（体积大，用 50_scripts/setup/fetch_vendor.sh 获取）═══════════
+/30_ros_ws/src/drivers/realsense-ros/

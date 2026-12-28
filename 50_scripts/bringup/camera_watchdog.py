@@ -28,7 +28,7 @@ from sensor_msgs.msg import CameraInfo
 
 
 # ⭐ 启动宽限：相机启动需要时间，这段时间内不判死
-STARTUP_GRACE_SEC = float(os.environ.get("MINI_CAMERA_STARTUP_GRACE_SEC", "25"))
+STARTUP_GRACE_SEC = float(os.environ.get("MINI_CAMERA_STARTUP_GRACE_SEC", "40"))
 # ⭐ 停滞阈值：超过这么久没新帧/时间戳不推进，判定卡死
 STALL_TIMEOUT_SEC = float(os.environ.get("MINI_CAMERA_STALL_TIMEOUT_SEC", "5"))
 # ⭐ 退出码（非零，触发 systemd Restart=on-failure）
