@@ -9,7 +9,7 @@
 # ⭐ 自动处理：
 #   ① source 系统 + 工作区
 #   ② 从 realsense.yaml 读 DDS 域（默认 42）
-#   ③ 检查相机话题是否存在（不存在就提示）
+#   ③ 检查相机话题是否存在（带重试，因为首次 ros2 命令要启 daemon）
 #   ④ DISPLAY=:0 打开 rqt_image_view
 # ============================================
 set -euo pipefail
@@ -36,16 +36,33 @@ echo "    域:   $ROS_DOMAIN_ID"
 echo "    话题: $TOPIC"
 echo "    显示: $DISPLAY"
 
-# ⭐ 检查话题是否存在（相机没起来时给提示，而不是白开窗口）
-if ! timeout 8 ros2 topic list 2>/dev/null | grep -qx "$TOPIC"; then
+# ⭐⭐ 话题检查（带重试）
+#    原因：第一次跑 ros2 命令要启 daemon + DDS 发现，单次 8 秒可能不够
+TOPIC_OK=0
+for attempt in 1 2 3 4; do
+    if timeout 12 ros2 topic list 2>/dev/null | grep -qx "$TOPIC"; then
+        TOPIC_OK=1
+        break
+    fi
+    if [ "$attempt" -lt 4 ]; then
+        echo "    [等待 DDS 发现... $attempt/4]" >&2
+        sleep 3
+    fi
+done
+
+if [ "$TOPIC_OK" != "1" ]; then
     echo "" >&2
-    echo "❌ 话题 $TOPIC 不存在" >&2
-    echo "   可能原因：" >&2
-    echo "     ① 相机服务没起:  sudo systemctl status mini-realsense" >&2
-    echo "     ② DDS 域不对:    当前 $ROS_DOMAIN_ID（检查 realsense.yaml）" >&2
-    echo "     ③ USB 没连上:    lsusb | grep 8086" >&2
+    echo "❌ 话题 $TOPIC 仍不存在（已重试 4 次）" >&2
+    echo "" >&2
+    echo "   当前域 $ROS_DOMAIN_ID 能看到的话题：" >&2
+    timeout 12 ros2 topic list 2>/dev/null | head -10 | sed 's/^/     /' >&2
+    echo "" >&2
+    echo "   排查：" >&2
+    echo "     ① 相机服务:  systemctl status mini-realsense" >&2
+    echo "     ② USB 设备:  lsusb | grep 8086" >&2
+    echo "     ③ 域号:      grep ros_domain_id $CFG" >&2
     exit 1
 fi
 
-echo ">>> 打开 rqt_image_view ..."
+echo ">>> 话题正常，打开 rqt_image_view ..."
 exec ros2 run rqt_image_view rqt_image_view "$TOPIC"
