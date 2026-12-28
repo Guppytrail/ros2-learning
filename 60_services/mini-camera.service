@@ -9,7 +9,7 @@ User=ubuntu
 Group=ubuntu
 SupplementaryGroups=video
 Environment=HOME=/home/ubuntu
-ExecStart=/home/ubuntu/mini_robot/50_scripts/start_camera.sh
+ExecStart=/home/ubuntu/mini_robot/50_scripts/bringup/start_camera.sh
 Restart=on-failure
 RestartSec=5
 KillMode=mixed

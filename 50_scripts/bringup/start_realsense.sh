@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# ============================================
+# start_realsense.sh —— 启动 RealSense D435i（监督者模式）
+#
+# ⭐ 位置变更：从 50_scripts/ 移到 50_scripts/bringup/（学 brain 的目录结构）
+#
+# ⭐ 设计来源：brain 的 50_scripts/bringup/start_camera.sh
+#
+# 职责：
+#   ① 启动 mini_camera_real 的 launch（相机驱动 + 监控节点一起）
+#   ② 启动看门狗（camera_watchdog.py）监视数据流
+#   ③ wait -n：任意一个退出 → 脚本退出 → systemd 重启整个栈
+#
+# 为什么用 mini_camera_real 的 launch 而不是 realsense2_camera 的：
+#   realsense2_camera 的 rs_launch.py 只启动相机驱动，
+#   不会启动我们的 real_camera_monitor（发 CameraStatus 的节点）。
+#   mini_camera_real 的 launch 把两者编排在一起。
+#
+# 用法：
+#   ./start_realsense.sh                          # 正常启动（含看门狗）
+#   MINI_CAMERA_WATCHDOG=0 ./start_realsense.sh   # 调试时不带看门狗
+# ============================================
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+set +u
+# ⭐ 注意路径：本脚本在 50_scripts/bringup/，setup_env.sh 在 40_config/
+source "$HERE/../../40_config/setup_env.sh"
+set -u
+
+CFG="$MINI_WS/40_config/realsense.yaml"
+if [ ! -f "$CFG" ]; then
+    echo "❌ 找不到 $CFG" >&2
+    exit 1
+fi
+
+# ⭐ 从 YAML 读参数（用环境变量传给 python，避免引号问题）
+read_cfg() {
+    CFG_PATH="$CFG" KEY="$1" python3 -c '
+import os, yaml
+d = yaml.safe_load(open(os.environ["CFG_PATH"]))
+v = d.get(os.environ["KEY"])
+print("" if v is None else v)
+'
+}
+
+DOMAIN_ID="$(read_cfg ros_domain_id)"
+COLOR_PROFILE="$(read_cfg color_profile)"
+ENABLE_DEPTH="$(read_cfg enable_depth)"
+CAMERA_NS="$(read_cfg camera_namespace)"
+
+# ⭐ 从 color_profile（如 424x240x30）解析出帧率 → 传给监控节点
+TARGET_FPS="$(echo "$COLOR_PROFILE" | awk -F'x' '{print $3}')"
+[ -n "$TARGET_FPS" ] || TARGET_FPS=30
+
+# ⭐ 域必须在 rclpy 初始化前设置
+export ROS_DOMAIN_ID="${DOMAIN_ID:-42}"
+export MINI_CAMERA_NAMESPACE="${CAMERA_NS:-/camera/camera}"
+# ⭐ 看门狗监视哪些流（彩色必看；深度开了才看）
+if [ "${ENABLE_DEPTH}" = "true" ]; then
+    export MINI_CAMERA_WATCH_STREAMS="color,depth"
+else
+    export MINI_CAMERA_WATCH_STREAMS="color"
+fi
+
+echo ">>> RealSense 配置:"
+echo "    域:        $ROS_DOMAIN_ID"
+echo "    命名空间:  $MINI_CAMERA_NAMESPACE"
+echo "    彩色:      $COLOR_PROFILE（目标 ${TARGET_FPS} fps）"
+echo "    深度:      $ENABLE_DEPTH"
+echo "    看门狗:    $MINI_CAMERA_WATCH_STREAMS"
+
+WATCHDOG="$HERE/camera_watchdog.py"
+CAMERA_PID=""
+WATCHDOG_PID=""
+
+# ⭐ 优雅关闭（三级升级，抄 brain 的做法）
+shutdown_all() {
+    trap - INT TERM EXIT
+    if [ -n "$CAMERA_PID" ] && kill -0 "$CAMERA_PID" 2>/dev/null; then
+        kill -INT "$CAMERA_PID" 2>/dev/null || true
+        for _ in {1..50}; do
+            kill -0 "$CAMERA_PID" 2>/dev/null || break
+            sleep 0.1
+        done
+    fi
+    if [ -n "$CAMERA_PID" ] && kill -0 "$CAMERA_PID" 2>/dev/null; then
+        echo "[camera-supervisor] launch 忽略 SIGINT，改发 SIGTERM" >&2
+        kill -TERM "$CAMERA_PID" 2>/dev/null || true
+        for _ in {1..20}; do
+            kill -0 "$CAMERA_PID" 2>/dev/null || break
+            sleep 0.1
+        done
+    fi
+    if [ -n "$CAMERA_PID" ] && kill -0 "$CAMERA_PID" 2>/dev/null; then
+        echo "[camera-supervisor] launch 忽略 SIGTERM，改发 SIGKILL（整个进程组）" >&2
+        # ⭐ 杀整个进程组（负 PID）。ros2 launch 的子进程可能被 SIGSTOP 冻住，
+        #    不响应 SIGINT/SIGTERM，只有 SIGKILL 能杀；单杀 launch 会留孤儿。
+        kill -KILL -"$CAMERA_PID" 2>/dev/null || kill -KILL "$CAMERA_PID" 2>/dev/null || true
+    fi
+    # ⭐ 兜底：按父子关系杀残留
+    if [ -n "$CAMERA_PID" ]; then
+        pkill -KILL -P "$CAMERA_PID" 2>/dev/null || true
+    fi
+    if [ -n "$WATCHDOG_PID" ] && kill -0 "$WATCHDOG_PID" 2>/dev/null; then
+        kill -TERM "$WATCHDOG_PID" 2>/dev/null || true
+    fi
+    [ -z "$CAMERA_PID" ] || wait "$CAMERA_PID" 2>/dev/null || true
+    [ -z "$WATCHDOG_PID" ] || wait "$WATCHDOG_PID" 2>/dev/null || true
+}
+
+trap 'shutdown_all; exit 0' INT TERM
+trap shutdown_all EXIT
+
+# ⭐ 启用 job control：后台任务获得独立进程组，关闭时可用 kill -TERM -PGID 杀整棵树
+set -m
+
+# ① 启动相机栈（mini_camera_real 的 launch：相机驱动 + 监控节点）
+ros2 launch mini_camera_real realsense_monitor.launch.py \
+    color_profile:="$COLOR_PROFILE" \
+    target_fps:="$TARGET_FPS.0" \
+    enable_depth:="$ENABLE_DEPTH" \
+    camera_namespace:="$CAMERA_NS" &
+CAMERA_PID=$!
+
+# ② 启动看门狗（可关闭，调试用）
+if [ "${MINI_CAMERA_WATCHDOG:-1}" != "0" ]; then
+    if [ ! -f "$WATCHDOG" ]; then
+        echo "❌ 找不到看门狗 $WATCHDOG" >&2
+        exit 1
+    fi
+    python3 "$WATCHDOG" &
+    WATCHDOG_PID=$!
+else
+    echo "⚠️  看门狗已禁用（MINI_CAMERA_WATCHDOG=0）"
+fi
+
+# 恢复 job control（避免影响 wait 语义）
+set +m
+
+# ③ ⭐ 等任意一个退出
+set +e
+if [ -n "$WATCHDOG_PID" ]; then
+    wait -n "$CAMERA_PID" "$WATCHDOG_PID"
+else
+    wait "$CAMERA_PID"
+fi
+FIRST_STATUS=$?
+set -e
+
+if ! kill -0 "$CAMERA_PID" 2>/dev/null; then
+    CAMERA_STATUS=$FIRST_STATUS
+    # ⭐ 相机服务应常驻：即使"正常退出"也要重启
+    [ "$CAMERA_STATUS" -ne 0 ] || CAMERA_STATUS=21
+    echo "[camera-supervisor] 相机退出，status=$CAMERA_STATUS" >&2
+    exit "$CAMERA_STATUS"
+fi
+
+echo "[camera-supervisor] 看门狗请求重启，status=$FIRST_STATUS" >&2
+exit "$FIRST_STATUS"

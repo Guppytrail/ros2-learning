@@ -44,14 +44,79 @@ mini_robot/
 │       ├── sim/                # 仿真
 │       └── tool/               # 工具
 ├── 40_config/                  # 每台机器的配置（YAML / env）
-├── 50_scripts/                 # ⭐ 运维脚本
-│   └── build_ws.sh             # 构建（三种模式）
-├── 60_services/                # systemd 服务
-├── learn_markdown/             # ⭐ 教材（14 章 + 附录 + 实验脚本）
+│   ├── host.env                # 主机标识（域号/型号）
+│   ├── setup_env.sh            # ⭐ 统一环境入口
+│   └── realsense.yaml          # ⭐ 真实相机参数（域/分辨率/深度开关）
+├── 50_scripts/                 # ⭐ 运维脚本（不编译，直接执行）
+│   ├── build_ws.sh             # 构建（4 种模式）
+│   └── bringup/                # ⭐ 启动相关（学 brain 的分目录）
+│       ├── start_camera.sh     #   假相机启动
+│       ├── start_realsense.sh  #   ⭐ 真相机启动（监督者模式）
+│       └── camera_watchdog.py  #   ⭐ 看门狗（数据停滞→触发重启）
+├── 60_services/                # systemd 服务模板
+│   ├── mini-camera.service     #   假相机（第21章教学用）
+│   └── mini-realsense.service  #   ⭐ 真相机（含看门狗）
+├── learn_markdown/             # ⭐ 教材（16 章 + 附录 + 实验脚本）
 └── README.md
 ```
 
 **⭐ 参照对象**：`jibot_ros2_opensource/`（brain 的工程）
+
+---
+
+## 🗂 文件分类：哪些要编译，哪些不要
+
+**⭐⭐ 这是本工程最容易混淆的地方。四类文件，界限分明：**
+
+| 类型 | 位置 | 要编译吗 | 进 git 吗 | 举例 |
+|---|---|---|---|---|
+| **① ROS 包** | `30_ros_ws/src/` | ✅ **要 `colcon build`** | ✅ | `mini_camera/`、`mini_camera_real/` |
+| **② 运行脚本** | `50_scripts/` | ❌ 不用 | ✅ | `start_realsense.sh`、`camera_watchdog.py` |
+| **③ 配置文件** | `40_config/` | ❌ 不用 | ✅ | `realsense.yaml`、`host.env` |
+| **④ 服务定义** | `60_services/` | ❌ 不用 | ✅ | `mini-realsense.service` |
+
+### ⭐ 判断标准
+
+```
+能被 `ros2 run <包名> <可执行>` 调用   → ① ROS 包（要编译）
+只能 `bash xxx.sh` / `python3 xxx.py`  → ② 运行脚本（不编译）
+被脚本读来读去的数据文件              → ③ 配置
+被 systemd 用的 .service 文件         → ④ 服务
+```
+
+### ⭐⭐ 三类容易混淆的文件分别在哪
+
+| 容易混淆的 | 正确位置 | 错误位置（别放这） |
+|---|---|---|
+| **教材实验脚本**（读者跟着做） | `learn_markdown/实验脚本/` | ❌ 不要放 `50_scripts/` |
+| **临时调试脚本**（用完即删） | `/tmp/` | ❌ 不要进 git |
+| **生产运行脚本**（服务调用） | `50_scripts/bringup/` | ❌ 不要放 `learn_markdown/` |
+
+**⭐⭐ 一句话：**
+> **`50_scripts/` 放的是"服务运行时要用的东西"，
+> `learn_markdown/实验脚本/` 放的是"读者学习时会敲的东西"。
+> 两者长得像，但生命周期完全不同。**
+
+### ⭐⭐⭐ 编译产物去哪了（不进 git）
+
+```
+30_ros_ws/build/      ← colcon 编译中间产物（.gitignore）
+30_ros_ws/install/    ← colcon 安装产物（.gitignore）
+                        ├── lib/<包名>/<可执行>       ← 入口脚本
+                        ├── lib/python3.10/...        ← .egg-link 符号链接
+                        └── share/<包名>/launch/      ← launch 文件副本
+50_scripts/bringup/__pycache__/   ← py_compile 缓存（.gitignore）
+```
+
+### ⭐⭐ 服务文件的两份副本
+
+```
+60_services/mini-realsense.service      ← 工程里的模板（git 跟踪，可 review）
+        ↓ sudo cp 安装
+/etc/systemd/system/mini-realsense.service  ← 系统里的生效副本（不进 git）
+```
+
+**改工程里的模板后，必须重新 `sudo cp` + `sudo systemctl daemon-reload`，否则改的不生效。**
 
 ---
 
