@@ -3,14 +3,21 @@
 # view_camera.sh —— 打开 rqt 看真实相机图像
 #
 # 用法：
-#   ./view_camera.sh                                  # 看彩色图（默认）
-#   ./view_camera.sh /camera/camera/depth/image_rect_raw   # 看深度图
+#   ./view_camera.sh                                   # 用上次记住的话题
+#   ./view_camera.sh /camera/camera/depth/image_rect_raw   # 换话题
 #
-# ⭐ 自动处理：
-#   ① source 系统 + 工作区
-#   ② 从 realsense.yaml 读 DDS 域（默认 42）
-#   ③ 检查相机话题是否存在（带重试，因为首次 ros2 命令要启 daemon）
-#   ④ DISPLAY=:0 打开 rqt_image_view
+# ⭐⭐ 重要：为什么【不】把话题当命令行参数传给 rqt_image_view？
+#
+#   实测（2026-12-28）：
+#     rqt_image_view <topic>   → 插件被"弹出"成独立窗口
+#                                + rqt 主容器（空白）= 2 个窗口
+#     rqt_image_view（不带参） → 插件停靠在容器内 = 1 个窗口 ✅
+#
+#   ⭐ 所以本脚本的做法：
+#     ① 先改 rqt 配置文件里记住的话题
+#     ② 再【不带参数】启动 → 单窗口 + 指定话题
+#
+#   配置文件：~/.config/ros.org/rqt_gui.ini
 # ============================================
 set -euo pipefail
 
@@ -22,6 +29,7 @@ set -u
 
 CFG="$MINI_WS/40_config/realsense.yaml"
 TOPIC="${1:-/camera/camera/color/image_raw}"
+RQT_INI="$HOME/.config/ros.org/rqt_gui.ini"
 
 # ⭐ 从 YAML 读域号（和相机保持一致）
 DOMAIN_ID=$(CFG_PATH="$CFG" python3 -c '
@@ -36,24 +44,19 @@ echo "    域:   $ROS_DOMAIN_ID"
 echo "    话题: $TOPIC"
 echo "    显示: $DISPLAY"
 
-# ⭐⭐ 话题检查（带重试）
-#    原因：第一次跑 ros2 命令要启 daemon + DDS 发现，单次 8 秒可能不够
+# ⭐⭐ 话题检查（带重试，首次 ros2 命令要启 daemon）
 TOPIC_OK=0
 for attempt in 1 2 3 4; do
     if timeout 12 ros2 topic list 2>/dev/null | grep -qx "$TOPIC"; then
         TOPIC_OK=1
         break
     fi
-    if [ "$attempt" -lt 4 ]; then
-        echo "    [等待 DDS 发现... $attempt/4]" >&2
-        sleep 3
-    fi
+    [ "$attempt" -lt 4 ] && echo "    [等待 DDS 发现... $attempt/4]" >&2 && sleep 3
 done
 
 if [ "$TOPIC_OK" != "1" ]; then
     echo "" >&2
     echo "❌ 话题 $TOPIC 仍不存在（已重试 4 次）" >&2
-    echo "" >&2
     echo "   当前域 $ROS_DOMAIN_ID 能看到的话题：" >&2
     timeout 12 ros2 topic list 2>/dev/null | head -10 | sed 's/^/     /' >&2
     echo "" >&2
@@ -64,5 +67,17 @@ if [ "$TOPIC_OK" != "1" ]; then
     exit 1
 fi
 
-echo ">>> 话题正常，打开 rqt_image_view ..."
-exec ros2 run rqt_image_view rqt_image_view "$TOPIC"
+# ⭐⭐⭐ 关键：把话题写进 rqt 配置（而不是当命令行参数传）
+#     这样 rqt 启动时会用保存的话题，且保持单窗口停靠
+if [ -f "$RQT_INI" ]; then
+    if grep -q 'plugin\\topic=' "$RQT_INI"; then
+        sed -i "s|^\\\\(.*plugin\\\\\\\\topic=\\\\).*|\\\\1$TOPIC|" "$RQT_INI"
+    fi
+    echo ">>> 已更新 rqt 记住的话题"
+else
+    echo ">>> 首次运行（rqt 配置会在退出时生成）"
+fi
+
+echo ">>> 打开 rqt_image_view（单窗口模式）..."
+# ⭐ 不带话题参数！否则插件会弹出成第二个窗口
+exec ros2 run rqt_image_view rqt_image_view
