@@ -50,6 +50,9 @@ COLOR_PROFILE="$(read_cfg color_profile)"
 ENABLE_DEPTH="$(read_cfg enable_depth)"
 CAMERA_NS="$(read_cfg camera_namespace)"
 
+# ⭐ YAML 的 Python bool 读出来是 "False"/"True"，ROS launch 要小写
+ENABLE_DEPTH="$(echo "$ENABLE_DEPTH" | tr '[:upper:]' '[:lower:]')"
+
 # ⭐ 从 color_profile（如 424x240x30）解析出帧率 → 传给监控节点
 TARGET_FPS="$(echo "$COLOR_PROFILE" | awk -F'x' '{print $3}')"
 [ -n "$TARGET_FPS" ] || TARGET_FPS=30
@@ -113,15 +116,45 @@ shutdown_all() {
 trap 'shutdown_all; exit 0' INT TERM
 trap shutdown_all EXIT
 
+# ════════════════════════════════════════════════════════
+# ⭐⭐ 单实例保护
+#
+# 为什么需要：USB 相机是【独占设备】
+#   两个 realsense2_camera_node 抢同一个 /dev/video0
+#     ↓
+#   两边都只能拿到残缺数据（实测 30Hz → 1.5Hz）
+#     ↓
+#   看门狗判定"停滞" → 无限重启
+#
+# 两道防线：
+#   ① flock 文件锁：防两个【脚本】同时启动（服务 + 手动）
+#   ② pgrep 检查：防【孤儿相机进程】（锁管不到的，比如手动 setsid 启的）
+# ════════════════════════════════════════════════════════
+LOCKFILE="/tmp/mini-realsense.lock"
+exec 200>"$LOCKFILE"
+if ! flock -n 200; then
+    echo "[camera-supervisor] ⚠️ 已有 start_realsense.sh 实例在运行（锁: $LOCKFILE），本次放弃" >&2
+    exit 0
+fi
+
+# ⭐ 检查孤儿相机进程（锁防不住的场景）
+if pgrep -f '[r]ealsense2_camera_node' >/dev/null 2>&1; then
+    echo "[camera-supervisor] ⚠️ 检测到已有 realsense2_camera_node 进程，放弃启动：" >&2
+    pgrep -af '[r]ealsense2_camera_node' | head -3 | sed 's/^/    /' >&2
+    echo "[camera-supervisor]    请先清理: pkill -9 -f '[r]ealsense2_camera_node'" >&2
+    exit 0
+fi
+
 # ⭐ 启用 job control：后台任务获得独立进程组，关闭时可用 kill -TERM -PGID 杀整棵树
 set -m
 
 # ① 启动相机栈（mini_camera_real 的 launch：相机驱动 + 监控节点）
+# ⭐ 不传 camera_namespace：厂商 launch 默认 camera_namespace=camera + camera_name=camera
+#    话题前缀固定 /camera/camera/...（传了会变成 /camera/camera/camera/...）
 ros2 launch mini_camera_real realsense_monitor.launch.py \
     color_profile:="$COLOR_PROFILE" \
     target_fps:="$TARGET_FPS.0" \
-    enable_depth:="$ENABLE_DEPTH" \
-    camera_namespace:="$CAMERA_NS" &
+    enable_depth:="$ENABLE_DEPTH" &
 CAMERA_PID=$!
 
 # ② 启动看门狗（可关闭，调试用）
