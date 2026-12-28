@@ -133,7 +133,7 @@ PID 17050 的进程身份为：
 
 ```
 /usr/bin/python3 -c from ros2cli.daemon.daemonize import main;
- main() --name ros2-daemon --ros-domain-id 0 --rmw-implementation rmw_fastrtps_cpp
+    main() --name ros2-daemon --ros-domain-id 0 --rmw-implementation rmw_fastrtps_cpp
 ```
 
 **结论：ROS 2 的"话题（*topic*）"是抽象接口，*DDS* 的 UDP *socket* 是其在操作系统中的实体。** `/camera/color/image_raw` 上的图像数据，物理上经由 `7400`、`7416` 等 UDP 端口收发。
@@ -285,13 +285,13 @@ echo "NC-1" | nc -u -w1 127.0.0.1 56100
 
 ```
 UDP 接收端已启动，监听 0.0.0.0:56100
- [统计] 累计 0 包, 速率 0.0 包/秒
- 包#1 10 字节 来自 127.0.0.1:45218 内容=b'HELLO-0000'
- 包#2 10 字节 来自 127.0.0.1:45218 内容=b'HELLO-0001'
- 包#3 10 字节 来自 127.0.0.1:45218 内容=b'HELLO-0002'
- [统计] 累计 3 包, 速率 2.9 包/秒
- [统计] 累计 13 包, 速率 9.9 包/秒  ← 接近 10 Hz
- ...
+  [统计] 累计 0 包, 速率 0.0 包/秒
+  包#1 10 字节 来自 127.0.0.1:45218 内容=b'HELLO-0000'
+  包#2 10 字节 来自 127.0.0.1:45218 内容=b'HELLO-0001'
+  包#3 10 字节 来自 127.0.0.1:45218 内容=b'HELLO-0002'
+  [统计] 累计 3 包, 速率 2.9 包/秒
+  [统计] 累计 13 包, 速率 9.9 包/秒 ← 接近 10 Hz
+  ...
  [统计] 累计 51 包, 速率 0.8 包/秒  ← nc 发出的包亦已收到
 ```
 

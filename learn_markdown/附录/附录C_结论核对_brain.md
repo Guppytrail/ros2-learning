@@ -1,33 +1,37 @@
-# 附录 C 结论核对：VM 实操 vs brain 真实工程
+# 附录 C 结论核对：虚拟机实操与 brain 真实工程
 
-> 本附录把前面各章的**实测结论**逐条拿到 brain 源码里验证。
-> 目的：找出实操环境中可能得出的**错误或不精确的结论**。
+> 本附录将前述各章的实测结论逐条与 brain 源码比对。
+> 目的：识别在虚拟机实操环境中可能得出的错误或不精确结论。
 
 ---
 
-## 核对汇总表
+## 一、核对汇总
+
+核对结果汇总见表 C-1。
+
+**表 C-1　结论核对汇总**
 
 | 章 | 结论 | brain 证据 | 判定 |
 |---|---|---|---|
-| 04 | Python rclpy 做不到 1kHz | `m8229_node.cpp`: "Publishing at 1 kHz from a ROS timer is best-effort" | 完全印证 |
-| 04 | 「1kHz 控制环」 | 实际 **1kHz EtherCAT 循环 + 100Hz ROS 发布**（两层） | 需精确化 |
-| 05 | Python vs C++ 抖动差 10% | 无直接对比数据，但"实时与 ROS 解耦"间接支持 | 间接 |
-| 06 | `/dev/video*` 属 video 组 | udev 规则 | 是 |
-| 06 | GMSL2 相机需预配置 | brain 用 GMSL2，非 USB 热插拔 | 是 |
-| 07 | 雷达 UDP `56100~56500` | `MID360_config.json` 完全不差 | 是 |
-| 07 | ROS 2 DDS = UDP socket | 是 | 是 |
-| 08 | core dump 用 apport | **brain 无任何 core dump 配置** | brain 短板 |
-| 08 | 可复现的崩溃分析 | 我们造的 BrokenPipeError 案例 | 是 |
-| 09 | 雷达用 BEST_EFFORT | `converter.cpp` **中文注释直接印证** | 完美 |
-| 09 | 相机 RELIABLE | 所有 yaml `"default"`，项目无覆盖 | 是 |
-| 09 | `/tf_static` 用 `transient_local` | brain 里 12+ 处 `TRANSIENT_LOCAL` | 是 |
-| 10 | `cancel_callback` 默认 REJECT | brain 显式传 `ACCEPT` | （本章已修正） |
+| 04 | Python *rclpy* 无法支撑 1 kHz | `m8229_node.cpp`："Publishing at 1 kHz from a ROS timer is best-effort" | 完全印证 |
+| 04 | "1 kHz 控制环" | 实为 1 kHz EtherCAT 循环 + 100 Hz ROS 发布（两层） | 需精确化 |
+| 05 | Python 与 C++ 抖动相差约 10% | 无直接对比数据，但"实时与 ROS 解耦"间接支持 | 间接支持 |
+| 06 | `/dev/video*` 属 `video` 组 | *udev* 规则 | 是 |
+| 06 | GMSL2 相机需预配置 | brain 使用 GMSL2，非 USB 热插拔 | 是 |
+| 07 | 雷达 UDP 端口 `56100~56500` | `MID360_config.json` 完全一致 | 是 |
+| 07 | ROS 2 DDS 底层为 UDP *socket* | 是 | 是 |
+| 08 | *core dump* 由 *apport* 处理 | brain 无任何 *core dump* 配置 | brain 短板 |
+| 08 | 崩溃分析可复现 | 自建的 *BrokenPipeError* 案例 | 是 |
+| 09 | 雷达使用 `BEST_EFFORT` | `converter.cpp` 中文注释直接印证 | 完全印证 |
+| 09 | 相机使用 `RELIABLE` | 各 yaml 均为 `"default"`，项目未覆盖 | 是 |
+| 09 | `/tf_static` 使用 `transient_local` | brain 中 12 处以上 `TRANSIENT_LOCAL` | 是 |
+| 10 | `cancel_callback` 默认返回 `REJECT` | brain 显式传 `ACCEPT` | 本章已修正 |
 
 ---
 
-## 印证 1：1kHz 的真相（`m8229_node.cpp` 文件头）
+## 二、印证：1 kHz 的真实结构
 
-**brain 作者自己写的设计说明（原文）：**
+`m8229_node.cpp` 文件头的设计说明（原文）：
 
 ```cpp
 // m8229_node.cpp
@@ -50,78 +54,83 @@
 // batches samples. For control/monitoring at 1 kHz this design is standard.
 ```
 
-### 这验证了什么
+### 印证内容
 
-| 我们第 04 章的实测 | brain 的说明 |
+第 04 章的实测与 brain 的设计说明对应关系见表 C-2。
+
+**表 C-2　第 04 章实测与 brain 设计说明的对应**
+
+| 第 04 章实测 | brain 的设计说明 |
 |---|---|
-| Python 1kHz 定时器实测只有 867 Hz | **"Publishing at 1 kHz from a ROS timer is best-effort"** |
-| 1kHz 必须 C++ | C++ + `clock_nanosleep(TIMER_ABSTIME)` |
-| 需要 RT 调度 | **独立 SCHED_FIFO 实时线程** |
+| Python 1 kHz 定时器实测仅 867 Hz | "Publishing at 1 kHz from a ROS timer is best-effort" |
+| 1 kHz 须使用 C++ | C++ + `clock_nanosleep(TIMER_ABSTIME)` |
+| 需要 RT 调度 | 独立 `SCHED_FIFO` 实时线程 |
 
-### 这修正了什么
+### 需要修正之处
 
-**我们之前说「brain 的 1kHz 控制环」—— 不精确。实际是：**
+前述"brain 的 1 kHz 控制环"表述不精确。实际结构为两层：
 
 ```
 ① 独立 SCHED_FIFO 实时线程
- → 1kHz EtherCAT 循环（clock_nanosleep 绝对时间）
- → 写 lock-free 最新值缓冲
- → 这个循环"不能被打断"（must not be blocked by ROS）
+   → 1 kHz EtherCAT 循环（clock_nanosleep 绝对时间）
+   → 写入 lock-free 最新值缓冲
+   → 该循环不得被 ROS 阻塞
 
 ② 普通 ROS timer（executor 驱动）
- → 读最新值 → 发布到话题
- → realtime_publish_rate_hz 默认 = 100.0（不是 1000！）
+   → 读取最新值并发布话题
+   → realtime_publish_rate_hz 默认 100.0（非 1000）
 ```
 
-**源码证据：**
+源码依据：
+
 ```cpp
 // m8229_node.cpp L256
 realtime_publish_rate_hz_ = declare_parameter<double>("realtime_publish_rate_hz", 100.0);
 // 默认 100 Hz
 ```
 
-**核心设计模式：**
-> **实时任务（RT 线程）和 ROS 通信（executor timer）必须解耦。
-> RT 线程只管硬件时序，ROS timer 只负责"把最新值发出去"。
-> ROS 发布是 best-effort，硬实时在 RT 线程里保证。**
+**核心设计模式：实时任务（RT 线程）与 ROS 通信（executor timer）必须解耦。RT 线程只负责硬件时序，ROS timer 只负责将最新值发出。ROS 发布为 best-effort，硬实时由 RT 线程保证。**
 
 ---
 
-## 印证 2：雷达 QoS 的中文注释（`converter.cpp`）
+## 三、印证：雷达 QoS 的中文注释
 
-**brain 源码：**
+`converter.cpp` 源码：
+
 ```cpp
 // converter.cpp:34-35
 // Reliable 模式在订阅端处理稍慢时积压旧帧，拖低实时接收频率。
 const auto sensor_qos = rclcpp::SensorDataQoS().keep_last(5);
 ```
 
-**这和我们第 09 章的结论**一字不差**：**
+与第 09 章结论的对应关系见表 C-3。
 
-| 我们第 09 章 | brain 注释 |
+**表 C-3　第 09 章结论与 brain 注释的对应**
+
+| 第 09 章结论 | brain 注释 |
 |---|---|
-| UDP + BEST_EFFORT 是因为"丢一两帧无所谓，但不要重传延迟" | **"Reliable 模式在订阅端处理稍慢时积压旧帧，拖低实时接收频率"** |
+| UDP + `BEST_EFFORT` 的原因：丢帧可容忍，重传带来的延迟不可接受 | "Reliable 模式在订阅端处理稍慢时积压旧帧，拖低实时接收频率" |
 
-**同一个道理，两种表达。**
+同一原理的两种表述。
 
 ### 顺带印证：看门狗的 QoS
 
 ```cpp
 // lidar_watchdog.cpp:82
 const auto qos = rclcpp::SensorDataQoS().keep_last(1);
-// 只要最新 1 帧！
+// 仅保留最新 1 帧
 ```
 
-**看门狗只需要"最新一帧"，不需要历史 → `depth=1` 最省资源。**
-**（这就是第 03 章讲的看门狗设计的最佳实践）**
+**看门狗仅需最新一帧，无需历史数据，因此 `depth=1` 最为节省资源。** 这与第 03 章阐述的看门狗设计原则一致。
 
 ---
 
-## 修正：brain 没有配置 core dump
+## 四、修正：brain 未配置 core dump
 
-**我们第 08 章说「Ubuntu 用 apport，core 存 `/var/crash/`」—— 这是**Ubuntu 的默认行为**，没错。**
+第 08 章指出"Ubuntu 使用 *apport*，*core* 文件存于 `/var/crash/`"，这是 Ubuntu 的默认行为，结论本身无误。
 
-**但在 brain 工程里搜不到任何：**
+但在 brain 工程中检索不到以下任何一项：
+
 ```
 core_pattern
 coredumpctl
@@ -129,61 +138,64 @@ ulimit -c
 LimitCore
 ```
 
-**这意味着：**
+其含义是：
+
 ```
-brain 的进程崩溃
- ↓
-可能连 core 都没有保存
- ↓
- 这是 brain 的一个**潜在短板**（不是我们的结论错，而是 brain 没做）
+brain 的进程崩溃时可能不保存 core 文件
+→ 这是 brain 的潜在短板（非本章结论有误，而是 brain 未配置）
 ```
 
-**建议（如果要在 brain 上做崩溃分析）：**
+若需在 brain 上进行崩溃分析，可采取：
+
 ```bash
-# ① 开启 core dump（systemd 服务里）
+# ① 在 systemd 服务中开启 core dump
 [Service]
 LimitCore=infinity
 
-# ② 或用 systemd-coredump
+# ② 或使用 systemd-coredump
 systemctl status systemd-coredump
 coredumpctl list
 ```
 
 ---
 
-## 新知识：brain 的 3 个设计模式
+## 五、brain 的三个设计模式
 
-### ① 实时与 ROS 解耦（上文已述）
+### 5.1 实时与 ROS 解耦
 
-### ② 看门狗用 `keep_last(1)`
+见第二节。
+
+### 5.2 看门狗使用 `keep_last(1)`
 
 ```cpp
 const auto qos = rclcpp::SensorDataQoS().keep_last(1);
 ```
 
-**只要最新帧，避免积压。**
+仅保留最新帧，避免队列积压。
 
-### ③ brain 的 Python 代码没有 >50Hz 的定时器
+### 5.3 brain 的 Python 代码无高于 50 Hz 的定时器
 
-**实测搜索结果：搜 `create_timer(1.0 / 50~199)` 在所有 `.py` 文件里 —— **零命中**。**
+对全部 `.py` 文件检索 `create_timer(1.0 / 50~199)`，结果为零命中。
 
-**印证了「高频任务都在 C++ 里」这个结论。**
+**这印证了"高频任务均在 C++ 中实现"这一结论。**
 
 ---
 
-## 结论：我们的实操结论可靠吗
+## 六、结论可靠性评估
+
+**表 C-4　结论判定分布**
 
 | 判定 | 数量 | 说明 |
 |---|---|---|
-| **完全印证** | 8 条 | 设备/网络/QoS/动作/1kHz 限制 |
-| **需精确化** | 2 条 | 「1kHz 控制环」→ 两层架构；抖动 10% 间接支持 |
-| **brain 的短板** | 1 条 | 没配 core dump |
+| 完全印证 | 8 条 | 设备、网络、QoS、动作、1 kHz 限制 |
+| 需精确化 | 2 条 | "1 kHz 控制环" → 两层架构；抖动 10% 为间接支持 |
+| brain 的短板 | 1 条 | 未配置 *core dump* |
 
-**总体：VM 上做的实操结论**是可靠的**，因为它们都是从源码/实测直接得出的，
-不依赖具体硬件。**例外是"抖动绝对值"，因为 VM 环境（虚拟化、非 RT 内核）
-和 Jetson（RT 内核、真实硬件）差异大。**
+**虚拟机上的实操结论总体可靠**，因其均由源码与实测直接得出，不依赖具体硬件。例外是抖动绝对值：虚拟机环境（虚拟化、非 RT 内核）与 Jetson（RT 内核、真实硬件）差异显著。
 
-**最重要的一课：**
-> **在 VM 里能验证的：机制、接口、协议、API 行为、QoS 规则、源码逻辑。**
-> **在 VM 里验证不了的：绝对性能数字（抖动、延迟、带宽）——
-> 这些必须上真机测。**
+> 注：本附录的核对基准为 brain 工程源码的当前版本。若上游依赖升级（如 Orbbec SDK 或内核版本变更），部分结论需重新核对。
+
+**最重要的结论：**
+
+> 在虚拟机中可以验证的是机制、接口、协议、API 行为、QoS 规则与源码逻辑。
+> 在虚拟机中无法验证的是绝对性能数字（抖动、延迟、带宽），此类指标必须在真实硬件上测量。
