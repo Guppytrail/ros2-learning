@@ -732,3 +732,159 @@ NTP / chrony           = 生产必须有（brain 有告警码）
 而是在**你的开发环境里就能碰到**的事情。**
 
 ---
+
+---
+
+## A.19 ⭐⭐⭐ 给厂商 launch 传 `camera_namespace`，话题变成三层
+
+### 现象
+**相机服务启动后，`CameraStatus` 永远 `frame_count: 0`，看门狗报 `color=never`，
+systemd 无限重启（实测 88 次）。**
+
+**但手动 `ros2 launch realsense2_camera rs_launch.py ...` 完全正常（30 Hz）。**
+
+### 排查
+
+**① 看节点名：**
+```
+服务启动:  [camera.camera.camera]   ← ⚠️ 三重
+手动启动:  [camera.camera]          ← ✅ 两重
+```
+
+**② 看厂商 launch 的默认值：**
+```python
+# /opt/ros/humble/share/realsense2_camera/launch/rs_launch.py
+{'name': 'camera_name',      'default': 'camera'},
+{'name': 'camera_namespace', 'default': 'camera'},
+```
+
+**③ 关键：节点内部**还会再拼一层 `camera_name`**
+
+### 根因
+
+```
+厂商默认：
+  camera_namespace = 'camera'
+  camera_name      = 'camera'
+      ↓
+  节点 ns = /camera
+  话题前缀 = camera（节点内部再加）
+      ↓
+  ⭐ 最终话题 = /camera/camera/color/image_raw    ✅ 两重
+
+我传了：
+  camera_namespace = '/camera/camera'    ← ⚠️ 带前导斜杠且已含 camera
+      ↓
+  节点 ns = /camera/camera（多一层）
+  话题前缀 = camera
+      ↓
+  ⭐⭐ 实际话题 = /camera/camera/camera/color/image_raw   ❌ 三重！
+```
+
+**⭐⭐ 而看门狗和监控订阅的是 `/camera/camera/color/...`（两重）→ 永远收不到。**
+
+### ✅ 修复
+
+```python
+# ❌ 错：自己传 camera_namespace
+IncludeLaunchDescription(
+    PythonLaunchDescriptionSource(rs_launch),
+    launch_arguments={
+        'camera_namespace': '/camera/camera',   # ⚠️ 变三层
+        ...
+    }.items(),
+)
+
+# ✅ 对：不传，用厂商默认值（天然就是 /camera/camera）
+IncludeLaunchDescription(
+    PythonLaunchDescriptionSource(rs_launch),
+    launch_arguments={
+        'enable_color': 'true',
+        'enable_depth': enable_depth,
+        # ⭐ 不传 camera_namespace / camera_name
+        ...
+    }.items(),
+)
+```
+
+### ⭐ 教训
+
+> **给厂商 launch 传 namespace 前，先 `cat` 它的默认值，
+> 并确认节点内部是否还会再加一层前缀。**
+>
+> **⭐⭐ "看起来更明确"的显式传参，可能把本来对的变成错的。**
+
+**⭐ 排查技巧：`ros2 node list` 看节点名的层数，一眼就能发现。**
+
+---
+
+## A.20 ⭐⭐ 两个相机进程抢同一个 USB 设备（假停滞 + 重启风暴）
+
+### 现象
+```
+image_raw 频率:   8.9 Hz      ← 正常应该 30 Hz
+CameraInfo 频率:  1.5 Hz      ← 更惨
+看门狗: 判定"停滞" → status=20 → 无限重启
+```
+
+### 根因
+
+**手动测试用的 `setsid ros2 launch ...` 留下孤儿进程，没被清理：**
+```
+ps -eo pid,args | grep realsense2_camera_node
+  3408  realsense2_camera_node    ← ⭐ 孤儿（手动测试残留）
+  6185  realsense2_camera_node    ← 服务启动的
+      ↓
+  两个进程抢同一个 /dev/video0
+      ↓
+  ⭐⭐ USB 是独占设备，两边都只能拿到残缺数据
+      ↓
+  实测：30 Hz 掉到 1.5 Hz
+```
+
+**⭐⭐ 更坑的是：看门狗看到 1.5 Hz < 5 秒阈值，判定"停滞"，
+于是重启 → 重启后还是两个进程抢 → 又停滞 → 无限重启。**
+
+### ✅ 修复：单实例保护（两道防线）
+
+**① `flock` 文件锁 —— 防两个【脚本】同时启动**
+
+```bash
+LOCKFILE="/tmp/mini-realsense.lock"
+exec 200>"$LOCKFILE"
+if ! flock -n 200; then
+    echo "[camera-supervisor] ⚠️ 已有 start_realsense.sh 实例在运行，本次放弃" >&2
+    exit 0
+fi
+```
+
+**② `pgrep` 检查 —— 防【孤儿相机进程】（锁管不到的）**
+
+```bash
+if pgrep -f '[r]ealsense2_camera_node' >/dev/null 2>&1; then
+    echo "[camera-supervisor] ⚠️ 检测到已有 realsense2_camera_node 进程，放弃启动：" >&2
+    pgrep -af '[r]ealsense2_camera_node' | head -3 | sed 's/^/    /' >&2
+    echo "[camera-supervisor]    请先清理: pkill -9 -f '[r]ealsense2_camera_node'" >&2
+    exit 0
+fi
+```
+
+**⭐⭐ 为什么用 `exit 0` 而不是 `exit 1`：**
+```
+exit 1 → systemd 认为"失败" → Restart=on-failure → 重启
+      → 又冲突 → 又失败 → ⭐ 重启风暴
+
+exit 0 → systemd 认为"正常退出" → 不重启
+      → 服务状态 inactive（干净停下）
+```
+
+### ⭐ 教训
+
+> **① USB / 摄像头 / 串口等**独占设备**，必须做单实例保护。**
+> **② 重启风暴往往是**症状**，根因在别处（这里是设备冲突 + namespace 错）。**
+> **③ 加 `StartLimitIntervalSec` + `StartLimitBurst` 兜底，别让风暴烧 CPU。**
+
+**⭐⭐ 排查技巧：先手动启动一次，如果**手动正常但服务不正常**，
+说明问题在服务的启动方式（参数/环境/冲突），不在硬件。**
+
+---
