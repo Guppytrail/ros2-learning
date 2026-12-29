@@ -282,6 +282,33 @@ systemctl show mini-camera -p NRestarts
 
 **实测结论：`kill -9` 后服务在 5 秒后恢复，`NRestarts` 由 0 增至 1，主 PID 与子进程 PID 全部更换。**
 
+完整的一次故障—重启时序见 图 21-7 与 表 21-12。
+
+**图 21-7　`Restart=on-failure` 的重启时序与限流停手**
+
+![图 21-7　36 秒重启周期与限流命中](../img/ch21_systemd_restart.png)
+
+**表 21-12　一轮重启周期的时间构成（本项目实测）**
+
+| 阶段 | 时长 | 由谁决定 |
+|---|---|---|
+| 启动宽限（期间不判死） | 25 s | 看门狗的 `startup_grace` |
+| 判定失败 + 停止 | 5 s | 进程退出 / `TimeoutStopSec` |
+| 重启延迟 | 5 s | `RestartSec=5` |
+| *launch* 开销 | ~1 s | 进程启动 |
+| **一轮合计** | **36 s** | — |
+
+**关键：`StartLimitBurst` 必须与这个 36 秒周期匹配。**
+
+`StartLimitIntervalSec=300` 配 `Burst=10` 时，300 秒内最多只能发生 8 轮，
+阈值永远达不到——**限流形同虚设**。本项目实测：304 次重启、日志 15964 行、
+占 journal 33.8%，而 `start-limit-hit` 命中 **0** 次。
+
+改为 `Burst=3` 后，3 × 65 s = 195 s < 300 s，第 3~4 轮即停手，
+`systemctl status` 显示 `start-limit-hit`，不再刷日志。
+
+> 注：这是"阈值必须跟着实际时序算"的典型案例。**限流不是设了就有用。**
+
 ---
 
 ### 实验 21.3　优雅停止
