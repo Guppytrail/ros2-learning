@@ -300,6 +300,94 @@ def plot(r, path):
     return True
 
 
+
+def plot_split(r, outdir):
+    """给教材用的分图：每张只讲一件事，自带量纲与参考线。"""
+    try:
+        import matplotlib
+        matplotlib.use('Agg')
+        import matplotlib.pyplot as plt
+    except ImportError:
+        print('⚠️ 未安装 matplotlib，跳过分图')
+        return False
+
+    outdir = pathlib.Path(outdir) if (pathlib := __import__('pathlib')).Path else None
+    outdir.mkdir(parents=True, exist_ok=True)
+
+    s = r['series']
+    nom = r['nominal_dt']
+    mean_dt = r['mean_dt']
+    dev_us = [(d - nom) * 1000 for d in s['dt']]
+    sys_us = (mean_dt - nom) * 1000
+
+    # 图 1：帧间隔 —— 时序 + 分布
+    fig, ax = plt.subplots(1, 2, figsize=(12, 3.6))
+    ax[0].plot(s['dt_t'], dev_us, lw=0.6, color='#2b6cb0', label='measured')
+    ax[0].axhline(0, color='crimson', ls='--', lw=1.1, label='nominal %.3f ms' % nom)
+    ax[0].axhline(sys_us, color='#dd6b20', ls='-', lw=1.1, label='mean %+.1f us' % sys_us)
+    ax[0].set_xlabel('time (s)'); ax[0].set_ylabel('deviation (us)')
+    ax[0].legend(fontsize=7); ax[0].grid(alpha=0.3)
+    ax[0].set_title('(a) frame interval deviation', fontsize=10)
+
+    ax[1].hist(dev_us, bins=40, color='#805ad5', alpha=0.85, edgecolor='white', lw=0.3)
+    ax[1].axvline(0, color='crimson', ls='--', lw=1.2, label='nominal')
+    ax[1].axvline(sys_us, color='#dd6b20', ls='-', lw=1.2, label='mean %+.1f us' % sys_us)
+    ax[1].set_xlabel('deviation (us)'); ax[1].set_ylabel('count')
+    ax[1].legend(fontsize=7); ax[1].grid(alpha=0.3)
+    ax[1].set_title('(b) distribution: systematic %+.1f us, jitter %.1f us'
+                    % (sys_us, r['std_dt'] * 1000), fontsize=10)
+    fig.suptitle('Frame interval: stable (std %.1f us) but biased (%+.0f ppm)'
+                 % (r['std_dt'] * 1000, r['rate_ppm']), fontsize=11, fontweight='bold')
+    fig.tight_layout(rect=[0, 0, 1, 0.91])
+    p1 = outdir / 'ch12_frame_interval.png'
+    fig.savefig(p1, dpi=130); plt.close(fig)
+    print('  %s' % p1)
+
+    # 图 2：接收延迟 + 拟合
+    fig, ax = plt.subplots(figsize=(9, 3.6))
+    lo = r['off_med'] - 5 * r['off_std']
+    hi = r['off_med'] + 5 * r['off_std']
+    ax.plot(s['t'], s['off'], lw=0.6, color='#2f855a', label='recv - stamp')
+    k, b = s['off_fit']
+    ax.plot(s['t'], [k * x + b for x in s['t']], color='crimson', ls='--', lw=1.3,
+            label='fit %+.4f ms/s (%+.1f ppm)' % (k, k * 1000))
+    ax.axhline(r['off_med'], color='#4a5568', ls=':', lw=1,
+               label='median %.2f ms = %.3f frames' % (r['off_med'], r['off_med'] / nom))
+    ax.set_ylim(lo, hi)
+    ax.set_xlabel('time (s)'); ax.set_ylabel('recv - stamp (ms)')
+    ax.legend(fontsize=8); ax.grid(alpha=0.3)
+    ax.set_title('Transfer latency: median %.2f ms, std %.2f ms (%.1f%%), y = median +/-5 sigma'
+                 % (r['off_med'], r['off_std'], r['off_std'] / r['off_med'] * 100),
+                 fontsize=10, fontweight='bold')
+    fig.tight_layout()
+    p2 = outdir / 'ch12_latency.png'
+    fig.savefig(p2, dpi=130); plt.close(fig)
+    print('  %s' % p2)
+
+    # 图 3：跨流对齐
+    if 'align_us' in r:
+        fig, ax = plt.subplots(figsize=(7, 3.4))
+        vals = r['align_us']
+        uniq = sorted(set(round(v, 3) for v in vals))
+        if len(uniq) <= 12:
+            ax.bar([str(u) for u in uniq],
+                   [sum(1 for v in vals if round(v, 3) == u) for u in uniq],
+                   color='#dd6b20', alpha=0.9)
+            ax.set_xlabel('|stamp_color - stamp_depth| (us)')
+        else:
+            ax.hist(vals, bins=60, color='#dd6b20', alpha=0.9)
+            ax.set_xlabel('|stamp_color - stamp_depth| (us)')
+        ax.set_ylabel('frame pairs'); ax.grid(alpha=0.3)
+        ax.set_title('RGB-D alignment: %d/%d pairs share identical stamp (max |d| = %.3f us)'
+                     % (r['align_zero'], r['n_pairs'], r['align_max_us']),
+                     fontsize=10, fontweight='bold')
+        fig.tight_layout()
+        p3 = outdir / 'ch12_cross_stream.png'
+        fig.savefig(p3, dpi=130); plt.close(fig)
+        print('  %s' % p3)
+    return True
+
+
 def main():
     ap = argparse.ArgumentParser(description='D435i 数据质量与时间同步诊断')
     ap.add_argument('--duration', type=float, default=60.0, help='采集秒数（默认 60）')
@@ -307,7 +395,9 @@ def main():
     ap.add_argument('--depth-topic', default='/camera/camera/depth/image_rect_raw')
     ap.add_argument('--with-depth', action='store_true', help='同时测深度与跨流对齐(L6)')
     ap.add_argument('--fps', type=float, default=15.0, help='标称帧率（与 realsense.yaml 一致）')
-    ap.add_argument('--plot', default=None, help='输出 PNG 路径')
+    ap.add_argument('--plot', default=None, help='输出 PNG 路径（四联总图）')
+    ap.add_argument('--split-dir', default=None,
+                    help='输出分图目录（教材用：帧间隔/延迟/跨流各一张）')
     args = ap.parse_args()
 
     print('采集中 %.0f s（请勿中断）...' % args.duration)
@@ -321,6 +411,8 @@ def main():
     report(r)
     if args.plot:
         plot(r, args.plot)
+    if args.split_dir:
+        plot_split(r, args.split_dir)
 
 
 if __name__ == '__main__':
