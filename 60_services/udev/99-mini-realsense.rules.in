@@ -1,0 +1,27 @@
+# ============================================
+# 99-mini-realsense.rules.in —— D435i 插入即拉起相机服务（模板）
+#
+# 由 install-udev.sh 把 @REATTACH@ 替换成本机绝对路径后安装到
+# /etc/udev/rules.d/99-mini-realsense.rules
+#
+# 解决的问题：
+#   加了设备存在性检查 + StartLimitBurst=3 之后，相机不在时服务会
+#   停止重试（不再刷日志 3900 行/小时）。代价是"插上后不会自动恢复"。
+#   本规则补上这一环：设备插入 → 清限流 → 启动服务。
+#
+# ENV{DEVTYPE}=="usb_device" 必须加：
+#   否则 D435i 的每个 USB 接口（UVC 视频 / HID / DFU…）都会各触发一次，
+#   一个设备会拉起 5~6 次服务。
+#
+# RUN+= 里不能写 shell 语法（udev 不做 shell 解析），
+# 所以复杂逻辑放在独立的 reattach.sh 里，这里只调它。
+# ============================================
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", \
+  ATTR{idVendor}=="8086", ATTR{idProduct}=="0b3a", \
+  RUN+="@REATTACH@"
+
+# 拔出时只记一条日志，不主动停服务。
+# 停服务由看门狗判定数据流停滞负责，保持单一决策点。
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", \
+  ATTR{idVendor}=="8086", ATTR{idProduct}=="0b3a", \
+  RUN+="/usr/bin/logger -t mini-realsense-udev D435i 已拔出"
