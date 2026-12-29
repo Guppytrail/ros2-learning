@@ -65,7 +65,7 @@ StartLimitBurst=3
 ```text
 Burst × 单轮耗时 < StartLimitIntervalSec
 设备不在时单轮 = wait_usb 60s + RestartSec 5s ≈ 65s
-3 × 65s = 195s < 300s     ✅ 能触发
+3 × 65s = 195s < 300s     能触发
 ```
 
 > 历史教训：旧值 `Burst=10` + 单轮 36s → 300 秒内最多 8 轮 < 10，阈值永远达不到。
