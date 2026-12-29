@@ -42,7 +42,11 @@ CAMERA_TOPIC_PREFIX = '/camera/camera'
 def generate_launch_description():
     color_profile = LaunchConfiguration('color_profile')
     target_fps = LaunchConfiguration('target_fps')
+    drop_warmup_sec = LaunchConfiguration('drop_warmup_sec')
     enable_depth = LaunchConfiguration('enable_depth')
+    enable_imu = LaunchConfiguration('enable_imu')
+    enable_infra = LaunchConfiguration('enable_infra')
+    enable_sync = LaunchConfiguration('enable_sync')
 
     # ⭐ 引入 realsense2_camera 的官方 launch（那个才是真正的相机驱动）
     rs_launch = os.path.join(
@@ -56,8 +60,20 @@ def generate_launch_description():
             'target_fps', default_value='30.0',
             description='监控节点的目标帧率（用于判断丢帧/DEGRADED）'),
         DeclareLaunchArgument(
+            'drop_warmup_sec', default_value='15.0',
+            description='丢帧检测预热秒数（AE/AGC 收敛期内不判丢帧）'),
+        DeclareLaunchArgument(
             'enable_depth', default_value='false',
             description='是否启用深度流（VM 带宽受限，默认关闭）'),
+        DeclareLaunchArgument(
+            'enable_imu', default_value='false',
+            description='是否启用 IMU（gyro + accel，两者同时开关）'),
+        DeclareLaunchArgument(
+            'enable_infra', default_value='false',
+            description='是否启用左右红外（双目原图，用于验证立体匹配）'),
+        DeclareLaunchArgument(
+            'enable_sync', default_value='false',
+            description='是否启用多流时间戳对齐（开多路流时才有意义）'),
 
         # ⭐ ① 相机驱动（厂商的 launch）
         #    ⚠️ 不传 camera_namespace / camera_name，用厂商默认值
@@ -66,11 +82,11 @@ def generate_launch_description():
             launch_arguments={
                 'enable_color': 'true',
                 'enable_depth': enable_depth,
-                'enable_infra1': 'false',
-                'enable_infra2': 'false',
-                'enable_gyro': 'false',
-                'enable_accel': 'false',
-                'enable_sync': 'false',
+                'enable_infra1': enable_infra,
+                'enable_infra2': enable_infra,
+                'enable_gyro': enable_imu,
+                'enable_accel': enable_imu,
+                'enable_sync': enable_sync,
                 'rgb_camera.color_profile': color_profile,
             }.items(),
         ),
@@ -84,6 +100,7 @@ def generate_launch_description():
             parameters=[{
                 'image_topic': CAMERA_TOPIC_PREFIX + '/color/image_raw',
                 'target_fps': target_fps,
+                'drop_warmup_sec': drop_warmup_sec,
             }],
         ),
     ])

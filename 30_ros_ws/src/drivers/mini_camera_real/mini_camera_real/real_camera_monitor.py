@@ -36,11 +36,15 @@ class RealCameraMonitor(Node):
         self.declare_parameter('target_fps', 30.0)
         self.declare_parameter('low_fps_ratio', 0.8)   # 低于目标 80% 判 DEGRADED
         self.declare_parameter('warmup_sec', 3.0)      # 预热期不判 DEGRADED
+        # ⭐ 丢帧检测预热（秒）：D435i 自动曝光/增益收敛需要十几秒，
+        #    这段时间的帧间隔抖动属正常现象，记进 dropped_frames 会污染统计
+        self.declare_parameter('drop_warmup_sec', 15.0)
 
         self.image_topic = self.get_parameter('image_topic').value
         self.target_fps = float(self.get_parameter('target_fps').value)
         self.low_fps_ratio = float(self.get_parameter('low_fps_ratio').value)
         self.warmup_sec = float(self.get_parameter('warmup_sec').value)
+        self.drop_warmup_sec = float(self.get_parameter('drop_warmup_sec').value)
 
         # ══════════════════════════════════════════════
         # ② 统计字段
@@ -55,8 +59,10 @@ class RealCameraMonitor(Node):
         self._width = 0
         self._height = 0
         self._encoding = ''
-        # ⭐ 丢帧检测预热：前 N 帧不判（避免启动期伪丢帧）
-        self._drop_warmup = 10
+        # ⭐ 丢帧检测预热：按【时间】不按帧数
+        #    旧实现是前 10 帧（=0.33 s），挡不住自动曝光收敛；
+        #    实测启动后前 5 分钟被记入 20 次伪丢帧，而稳定期 10 分钟只有 1 次。
+        self._drop_ref_stamp = None    # 预热基准：首帧的相机时间戳（秒）
         self._stamp_offset_sec = None
         # ⭐ 时间戳偏差统计（第 12 章内容）
         self._stamp_offset_first = None
@@ -89,10 +95,13 @@ class RealCameraMonitor(Node):
         now = time.monotonic()
         self._fps_window.append(now)
 
-        # ⭐⭐ 用**消息时间戳**检测丢帧（硬件时间戳超稳，实测 std=0.002ms）
-        #    ⚠️ 但启动前 N 帧不算（首帧间隔无参考，会误报）
+        # ⭐⭐ 用**消息时间戳**检测丢帧（硬件时间戳超稳，实测 std=0.0066 ms）
+        #    ⚠️ 启动后 drop_warmup_sec 秒内不判：这段是 AE/AGC 收敛期
         stamp = msg.header.stamp.sec + msg.header.stamp.nanosec / 1e9
-        if self._last_stamp is not None and self.frame_count > self._drop_warmup:
+        if self._drop_ref_stamp is None:
+            self._drop_ref_stamp = stamp
+        warm = (stamp - self._drop_ref_stamp) < self.drop_warmup_sec
+        if self._last_stamp is not None and not warm:
             dt = stamp - self._last_stamp
             expected_dt = 1.0 / self.target_fps
             # 间隔超过 1.5 倍预期 → 中间丢了帧

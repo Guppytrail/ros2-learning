@@ -3,23 +3,40 @@
 #
 # ⭐ 为什么单独一个域（42）？
 #    和 brain 的域（10）隔离，避免调试时串台。
+#
+# ⭐ 带宽是第一约束（实测）
+#    VMware USB 直通有效带宽 ≈ 10–12 MB/s，超了就掉帧。
+#    单帧大小 = 宽 × 高 × 3（RGB8）：
+#      424x240x30  =  9.16 MB/s  ✅ 实测 29.98 fps 稳定
+#      640x480x30  = 27.60 MB/s  ❌ 只有 8–11 fps
+#      848x480x10  = 12.20 MB/s  ⚠️ 约 10.8 fps
+#    开深度 / IMU / 红外时，彩色流必须让出带宽（降分辨率或降帧率）。
+#
+# ⭐ 每个开关的作用范围
+#    color_profile  → rs_launch: rgb_camera.color_profile
+#    enable_depth   → rs_launch: enable_depth
+#    enable_imu     → rs_launch: enable_gyro + enable_accel（两者同开同关）
+#    enable_infra   → rs_launch: enable_infra1 + enable_infra2（双目原图，带宽 ×2）
+#    enable_sync    → rs_launch: enable_sync（多流时间戳对齐，只开彩色时无影响）
 # ============================================
 
 # DDS 域（独立，避免和其他系统冲突）
 ros_domain_id: 42
 
-# 彩色流配置
-# ⭐ 分辨率选择依据（VMware USB 直通带宽约 10-12 MB/s）：
-#   424x240x30 =  9.2 MB/s  → 30 fps 流畅 ✅
-#   640x480x30 = 27.6 MB/s  → 只有 8-11 fps ❌
-#   848x480x10 = 12.2 MB/s  → 10.8 fps
+# 彩色流：格式 宽x高x帧率
 color_profile: 424x240x30
 
-# 是否启用深度流（会增加带宽）
+# 深度流：深度图 + 内参，带宽与彩色同量级
 enable_depth: false
 
-# 是否启用 IMU
+# IMU：陀螺 + 加速度（驱动默认 200 / 100 Hz）
 enable_imu: false
+
+# 左右红外：双目原图，验证立体匹配用，带宽 ×2
+enable_infra: false
+
+# 多流时间戳对齐：开多路流时才有意义
+enable_sync: false
 
 # 相机话题前缀（realsense2_camera 默认 /camera/camera）
 camera_namespace: /camera/camera

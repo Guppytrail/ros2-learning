@@ -48,10 +48,20 @@ print("" if v is None else v)
 DOMAIN_ID="$(read_cfg ros_domain_id)"
 COLOR_PROFILE="$(read_cfg color_profile)"
 ENABLE_DEPTH="$(read_cfg enable_depth)"
+ENABLE_IMU="$(read_cfg enable_imu)"
+ENABLE_INFRA="$(read_cfg enable_infra)"
+ENABLE_SYNC="$(read_cfg enable_sync)"
 CAMERA_NS="$(read_cfg camera_namespace)"
 
 # ⭐ YAML 的 Python bool 读出来是 "False"/"True"，ROS launch 要小写
 ENABLE_DEPTH="$(echo "$ENABLE_DEPTH" | tr '[:upper:]' '[:lower:]')"
+ENABLE_IMU="$(echo "$ENABLE_IMU" | tr '[:upper:]' '[:lower:]')"
+ENABLE_INFRA="$(echo "$ENABLE_INFRA" | tr '[:upper:]' '[:lower:]')"
+ENABLE_SYNC="$(echo "$ENABLE_SYNC" | tr '[:upper:]' '[:lower:]')"
+# 空值回落为 false，避免 YAML 缺键时传给 launch 空字符串
+ENABLE_IMU="${ENABLE_IMU:-false}"
+ENABLE_INFRA="${ENABLE_INFRA:-false}"
+ENABLE_SYNC="${ENABLE_SYNC:-false}"
 
 # ⭐ 从 color_profile（如 424x240x30）解析出帧率 → 传给监控节点
 TARGET_FPS="$(echo "$COLOR_PROFILE" | awk -F'x' '{print $3}')"
@@ -72,6 +82,9 @@ echo "    域:        $ROS_DOMAIN_ID"
 echo "    命名空间:  $MINI_CAMERA_NAMESPACE"
 echo "    彩色:      $COLOR_PROFILE（目标 ${TARGET_FPS} fps）"
 echo "    深度:      $ENABLE_DEPTH"
+echo "    IMU:       $ENABLE_IMU"
+echo "    左右红外:  $ENABLE_INFRA"
+echo "    多流对齐:  $ENABLE_SYNC"
 echo "    看门狗:    $MINI_CAMERA_WATCH_STREAMS"
 
 WATCHDOG="$HERE/camera_watchdog.py"
@@ -193,7 +206,10 @@ set -m
 ros2 launch mini_camera_real realsense_monitor.launch.py \
     color_profile:="$COLOR_PROFILE" \
     target_fps:="$TARGET_FPS.0" \
-    enable_depth:="$ENABLE_DEPTH" &
+    enable_depth:="$ENABLE_DEPTH" \
+    enable_imu:="$ENABLE_IMU" \
+    enable_infra:="$ENABLE_INFRA" \
+    enable_sync:="$ENABLE_SYNC" &
 CAMERA_PID=$!
 
 # ② 启动看门狗（可关闭，调试用）
