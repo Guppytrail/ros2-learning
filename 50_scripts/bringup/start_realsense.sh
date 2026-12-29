@@ -145,6 +145,45 @@ if pgrep -f '[r]ealsense2_camera_node' >/dev/null 2>&1; then
     exit 0
 fi
 
+# ════════════════════════════════════════════════════════
+# ⭐⭐ 设备存在性检查（学 brain 的 wait_host 模式）
+#
+# brain 的 start_lidar.sh 在起 launch 前先 wait_host 等雷达可达；
+# 相机这边原本没有对应检查 —— 设备不在时看门狗每 36 秒判一次死，
+# systemd 跟着重启，形成无限重启风暴（实测 304 次，日志占 journal 33.8%）。
+#
+# 阶段划分：
+#   设备不在         → 最多等 60s 后退出 1，由 StartLimitBurst 兜底停手
+#   设备在但数据不通  → 交给看门狗用 stall_timeout 判，不在这里处理
+# ════════════════════════════════════════════════════════
+CAMERA_USB_ID="${MINI_CAMERA_USB_ID:-8086:0b3a}"
+CAMERA_USB_WAIT_TRIES="${MINI_CAMERA_USB_WAIT_TRIES:-30}"   # 30 × 2s = 60s
+
+wait_usb() {
+    local dev="$1" tries="${2:-30}" gap="${3:-2}" i
+    [ -z "$dev" ] && return 0
+    for ((i = 1; i <= tries; i++)); do
+        if lsusb -d "$dev" >/dev/null 2>&1; then
+            [ "$i" -le 1 ] || echo "[camera-supervisor] USB $dev 在第 $((i * gap))s 就绪"
+            return 0
+        fi
+        sleep "$gap"
+    done
+    echo "[camera-supervisor] ❌ 等待 USB $dev 超时（$((tries * gap))s）" >&2
+    echo "[camera-supervisor]    排查方向：" >&2
+    echo "[camera-supervisor]      ① USB 线是否插好" >&2
+    echo "[camera-supervisor]      ② VMware 是否已把 D435i 直通给本机" >&2
+    if lsusb | grep -qi "8086"; then
+        echo "[camera-supervisor]    当前 lsusb 中的 Intel 设备：" >&2
+        lsusb | grep -i "8086" | sed 's/^/      /' >&2
+    else
+        echo "[camera-supervisor]    lsusb 中没有任何 Intel/RealSense 设备" >&2
+    fi
+    return 1
+}
+
+wait_usb "$CAMERA_USB_ID" "$CAMERA_USB_WAIT_TRIES" || exit 1
+
 # ⭐ 启用 job control：后台任务获得独立进程组，关闭时可用 kill -TERM -PGID 杀整棵树
 set -m
 

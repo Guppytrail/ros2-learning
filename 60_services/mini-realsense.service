@@ -4,10 +4,15 @@ Documentation=file:///home/ubuntu/mini_robot/60_services/mini-realsense.service
 After=network-online.target
 Wants=network-online.target
 
-# ⭐ 防"重启风暴"：5 分钟内最多重启 10 次
-#    没有这个，相机不在时看门狗会无限触发重启（实测 88 次）
+# ⭐ 防"重启风暴"：5 分钟内最多重启 3 次
+#
+# 参数必须满足：Burst × 单轮耗时 < StartLimitIntervalSec，否则永远触发不了。
+# 单轮耗时（设备不在时）= USB 等待 60s + RestartSec 5s ≈ 65s
+#   → 3 × 65s = 195s < 300s  ✅ 第 3~4 次即停手
+# 历史教训：旧值 Burst=10、单轮 36s → 300s 内最多 8 轮 < 10
+#   → 限流形同虚设，实测 304 次重启、start-limit-hit 命中 0 次
 StartLimitIntervalSec=300
-StartLimitBurst=10
+StartLimitBurst=3
 
 [Service]
 Type=simple
