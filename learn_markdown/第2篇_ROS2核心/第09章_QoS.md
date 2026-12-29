@@ -424,6 +424,27 @@ python3 -u ~/mini_robot/learn_markdown/实验脚本/第09章_QoS/qos_sub2.py --d
 
 **判据**：能解释 `/tf_static` 为何必须采用 *transient_local*（见表 9-6 与 2.5 节的三步推导）。
 
+本实验的结果可量化为 表 9-12 与 图 9-3。
+
+**表 9-12　迟到订阅者的实测接收情况**
+
+| durability | 收到历史消息 | 收到新消息 |
+|---|---|---|
+| `VOLATILE` | **0** | 82 |
+| `TRANSIENT_LOCAL` | **8** | 72 |
+
+**图 9-3　durability 对迟到订阅者的影响**
+
+![图 9-3　TRANSIENT_LOCAL 会回放历史](../img/ch09_qos_durability.png)
+
+发布端在订阅者加入**之前**已发出 20 条消息。`VOLATILE` 一条也收不到；
+`TRANSIENT_LOCAL` 收到了 8 条历史（不满 10 是因为 history depth=10，
+且部分样本在发布—订阅匹配完成前已被新数据挤出队列）。
+
+> 注：这正是 `/tf_static` 必须用 `transient_local` 的原因——机器人坐标系由多个节点
+> 分别发布静态变换，新加入的节点必须拿到"此前已确定"的历史，
+> 否则永远只知道自己之后的那一半坐标系。
+
 ---
 
 ### 实验 09.4　在 brain 的配置中定位 QoS
