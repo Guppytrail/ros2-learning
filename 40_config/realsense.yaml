@@ -24,19 +24,30 @@
 ros_domain_id: 42
 
 # 彩色流：格式 宽x高x帧率
-color_profile: 424x240x30
+color_profile: 424x240x15
 
 # 深度流：深度图 + 内参，带宽与彩色同量级
-enable_depth: false
+enable_depth: true
 
 # IMU：陀螺 + 加速度（驱动默认 200 / 100 Hz）
 enable_imu: false
+
+# ⚠️ IMU 在 VMware USB 直通下不可用（2026-12-29 实测）
+#    现象：librealsense 报 "Hid device is busy!"，几秒后内核报
+#          "usb 3-1: USB disconnect"，设备整条掉线，节点 SIGABRT。
+#    原因：D435i 的 IMU 走 USB HID → 内核 hid-sensor-hub + IIO 驱动已绑定，
+#          librealsense 想直接占 HID 拿不到；放开 scan_elements 写权限后
+#          仍卡在 HID busy，随后 UVC 控制传输失败触发断开。
+#    结论：这是虚拟化直通的限制，不是配置问题；真实机上大概率正常。
 
 # 左右红外：双目原图，验证立体匹配用，带宽 ×2
 enable_infra: false
 
 # 多流时间戳对齐：开多路流时才有意义
-enable_sync: false
+enable_sync: true
 
 # 相机话题前缀（realsense2_camera 默认 /camera/camera）
+# 深度流格式（必须显式给，否则驱动默认 848x480x30 会撑爆带宽）
+depth_profile: 424x240x15
+
 camera_namespace: /camera/camera

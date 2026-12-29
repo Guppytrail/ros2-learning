@@ -15,6 +15,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 TEMPLATE="$HERE/99-mini-realsense.rules.in"
 TARGET="/etc/udev/rules.d/99-mini-realsense.rules"
 REATTACH="$HERE/mini-realsense-reattach.sh"
+IIOPERM="$HERE/realsense-iio-perm.sh"
 RULE_TIMEOUT=180
 
 log() { printf '%s\n' "$*"; }
@@ -22,6 +23,7 @@ die() { printf '❌ %s\n' "$*" >&2; exit 1; }
 
 [ -f "$TEMPLATE" ] || die "找不到模板 $TEMPLATE"
 [ -x "$REATTACH" ] || die "$REATTACH 不存在或不可执行（chmod 755）"
+[ -x "$IIOPERM" ]  || die "$IIOPERM 不存在或不可执行（chmod 755）"
 
 if [ "${1:-}" = "--check" ]; then
     log "【检查模式】不写 /etc"
@@ -41,7 +43,8 @@ done
 
 # ---------- 2. 渲染 + 安装 ----------
 if [ "${1:-}" != "--check" ]; then
-    sed "s|@REATTACH@|$REATTACH|g" "$TEMPLATE" > "$TARGET"
+    sed -e "s|@REATTACH@|$REATTACH|g" -e "s|@IIOPERM@|$IIOPERM|g" \
+        "$TEMPLATE" > "$TARGET"
     chmod 644 "$TARGET"
     udevadm control --reload-rules
     log "✅ 已安装 $TARGET"

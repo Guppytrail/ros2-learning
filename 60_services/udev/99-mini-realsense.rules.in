@@ -25,3 +25,16 @@ ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", \
 ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", \
   ATTR{idVendor}=="8086", ATTR{idProduct}=="0b3a", \
   RUN+="/usr/bin/logger -t mini-realsense-udev D435i 已拔出"
+
+# ============================================
+# IMU（HID → IIO）权限
+#
+# D435i 的 IMU 不是 UVC 视频流，而是 USB HID 传感器 → kernel IIO 设备。
+# librealsense 开 IMU 需写 /sys/bus/iio/devices/iio:device*/scan_elements/*_en，
+# 该属性默认 root:root 0644，以普通用户运行的服务无写权限 → 节点 SIGABRT。
+#
+# 用 RUN+= 调用独立脚本处理（udev 不做 shell 解析，MODE= 也不作用于 sysfs 属性）。
+# ============================================
+ACTION=="add", SUBSYSTEM=="iio", KERNEL=="iio:device*", \
+  ATTRS{idVendor}=="8086", ATTRS{idProduct}=="0b3a", \
+  RUN+="@IIOPERM@"

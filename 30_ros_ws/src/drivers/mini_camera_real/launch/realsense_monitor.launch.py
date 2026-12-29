@@ -41,6 +41,7 @@ CAMERA_TOPIC_PREFIX = '/camera/camera'
 
 def generate_launch_description():
     color_profile = LaunchConfiguration('color_profile')
+    depth_profile = LaunchConfiguration('depth_profile')
     target_fps = LaunchConfiguration('target_fps')
     drop_warmup_sec = LaunchConfiguration('drop_warmup_sec')
     enable_depth = LaunchConfiguration('enable_depth')
@@ -62,6 +63,9 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'drop_warmup_sec', default_value='15.0',
             description='丢帧检测预热秒数（AE/AGC 收敛期内不判丢帧）'),
+        DeclareLaunchArgument(
+            'depth_profile', default_value='424x240x15',
+            description='深度流配置 宽x高x帧率（必须显式给，否则用驱动默认 848x480x30）'),
         DeclareLaunchArgument(
             'enable_depth', default_value='false',
             description='是否启用深度流（VM 带宽受限，默认关闭）'),
@@ -88,6 +92,7 @@ def generate_launch_description():
                 'enable_accel': enable_imu,
                 'enable_sync': enable_sync,
                 'rgb_camera.color_profile': color_profile,
+                'depth_module.depth_profile': depth_profile,
             }.items(),
         ),
 

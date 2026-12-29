@@ -47,6 +47,8 @@ print("" if v is None else v)
 
 DOMAIN_ID="$(read_cfg ros_domain_id)"
 COLOR_PROFILE="$(read_cfg color_profile)"
+DEPTH_PROFILE="$(read_cfg depth_profile)"
+DEPTH_PROFILE="${DEPTH_PROFILE:-424x240x15}"
 ENABLE_DEPTH="$(read_cfg enable_depth)"
 ENABLE_IMU="$(read_cfg enable_imu)"
 ENABLE_INFRA="$(read_cfg enable_infra)"
@@ -81,6 +83,7 @@ echo ">>> RealSense 配置:"
 echo "    域:        $ROS_DOMAIN_ID"
 echo "    命名空间:  $MINI_CAMERA_NAMESPACE"
 echo "    彩色:      $COLOR_PROFILE（目标 ${TARGET_FPS} fps）"
+echo "    深度格式:  $DEPTH_PROFILE"
 echo "    深度:      $ENABLE_DEPTH"
 echo "    IMU:       $ENABLE_IMU"
 echo "    左右红外:  $ENABLE_INFRA"
@@ -205,6 +208,7 @@ set -m
 #    话题前缀固定 /camera/camera/...（传了会变成 /camera/camera/camera/...）
 ros2 launch mini_camera_real realsense_monitor.launch.py \
     color_profile:="$COLOR_PROFILE" \
+    depth_profile:="$DEPTH_PROFILE" \
     target_fps:="$TARGET_FPS.0" \
     enable_depth:="$ENABLE_DEPTH" \
     enable_imu:="$ENABLE_IMU" \
